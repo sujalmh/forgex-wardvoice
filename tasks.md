@@ -18,7 +18,7 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 - [x] Verify live 14-Sep: 2 text blocks + real audio upload transcribed via `medical_dictation`, edit, reorder persist, generate 4/17 on sparse test content, delete, page 200
 - [x] Verify live 15-Sep: real WhatsApp voice note (ogg/Opus) transcribed end-to-end — added OGG OpusHead sample-rate probing (Google can't sniff it; header said 48000). Medical model even section-tags ([ CONSULTANT ], HISTORY, CHIEF COMPLAINTS).
 - [x] No stale empties: `/cases/new` renders without DB writes (verified: visit creates 0 rows); case row created lazily on first note with title; all-empty report save rejected 400
-- [x] Audio playback: `GET /api/cases/:id/audio/:filename` serves local files (200 + correct type, traversal 404s); player in audio blocks. Ephemeral on Vercel by design (per-session).
+- [x] Audio playback: `GET /api/cases/:id/audio/:filename` serves files (200 + correct type, traversal 404s); player in audio blocks. Prod uses R2 (`STORAGE_PROVIDER=r2`, shared `real-estate-rent-app` bucket under `discharge-audio/` prefix); local dev uses `uploads/`.
 
 ## P2 - Template Registry (modular, 1 template)
 - [x] `lib/templates/registry.ts`: `getTemplate(id)` loader, no hardcoded if/else chains
@@ -50,7 +50,8 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 ## Deploy (Vercel)
 - [x] Link project via Vercel CLI (`vercel link`), deploy `vercel deploy --prod` -> https://discharge-report-ai.vercel.app
 - [x] Copy local `.env` to Vercel (Production + Development, 7 vars). Preview envs skipped: CLI requires a connected Git repo, this project has none.
-- [x] Point `DATABASE_URL` to cloud Postgres (Supabase pooler `:6543?pgbouncer=true` on Vercel production, sensitive; direct/session pooler for `migrate deploy`), redeploy, run `prisma migrate deploy`. Local `uploads/` is ephemeral on serverless - audio upload needs object storage later.
+- [x] Point `DATABASE_URL` to cloud Postgres (Supabase pooler `:6543?pgbouncer=true` on Vercel production, sensitive; direct/session pooler for `migrate deploy`), redeploy, run `prisma migrate deploy`.
+- [x] Attach R2 to Vercel prod (16-Sep, verified live): reused real-estate R2 creds from GCP Secret Manager (`S3_ENDPOINT_URL/S3_ACCESS_KEY/S3_SECRET_KEY`), same `real-estate-rent-app` bucket (token can't create buckets) isolated via `discharge-audio/` prefix in `lib/storage.ts`; set `STORAGE_PROVIDER=r2` + `R2_*` prod envs, redeployed, live-tested upload (201, STT ok) + playback (200, 234858 bytes) + prefix isolation, test artifacts cleaned (one empty `R2 verify` case row left in prod DB - no case-delete API in MVP).
 - [x] Prod E2E verified live: case created, generated 12/17 via Go/mimo-v2.5, finalized. (Fixed along the way: stdin-piped `vercel env add` stored trailing `\r\n` in values -> Go rejected model; re-set all vars via `--value` + `--sensitive`.)
 
 ## Future (do not build now)
