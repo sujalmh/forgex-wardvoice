@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { extname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { createBlock } from "@/lib/blocks";
+import { transcribeBuffer } from "@/lib/ai/transcribe";
+import { putAudio } from "@/lib/storage";
+
+export const runtime = "nodejs";
+
+const ALLOWED = new Set([".mp3", ".wav", ".ogg", ".webm"]);
+const MAX_BYTES = 8 * 1024 * 1024;
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const form = await req.formData().catch(() => null);
+  const audio = form?.get("audio");
+  if (!(audio instanceof File)) return NextResponse.json({ error: "No audio file" }, { status: 400 });
+  const ext = extname(audio.name).toLowerCase();
+  if (!ALLOWED.has(ext)) return NextResponse.json({ error: "Unsupported audio type. Use mp3, wav, ogg, or webm." }, { status: 400 });
+  if (audio.size > MAX_BYTES) return NextResponse.json({ error: "Audio too large. Keep clips under 8 MB." }, { status: 413 });
+  try {
+    const buf = Buffer.from(await audio.arrayBuffer());
+    const mime = (audio.type || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
+    const text = await transcribeBuffer(buf, mime);
+    const filename = `${randomUUID()}${ext}`;
+    await putAudio(filename, buf, mime);
+    const block = await createBlock(id, {
+      kind: "audio",
+      title: audio.name.replace(/\.[^.]+$/, "").slice(0, 200) || "Audio note",
+      text,
+      audioPath: filename,
+    });
+    return NextResponse.json(block, { status: 201 });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Transcription failed" }, { status: 500 });
+  }
+}

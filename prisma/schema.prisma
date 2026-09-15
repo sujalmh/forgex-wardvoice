@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Case {
+  id        String   @id @default(cuid())
+  title     String   @default("Untitled case")
+  status    String   @default("draft")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  blocks    Block[]
+  reports   Report[]
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  caseId    String
+  kind      String   @default("text")
+  title     String   @default("Note")
+  text      String   @default("")
+  audioPath String?
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  kase      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, position])
+}
+
+model Report {
+  id              String   @id @default(cuid())
+  caseId          String
+  templateId      String
+  templateVersion Int
+  data            Json
+  approvals       Json     @default("{}")
+  createdAt       DateTime @default(now())
+  kase            Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, createdAt])
+}

@@ -1,0 +1,59 @@
+# tasks.md - MVP Todo List for Agents
+
+Follow AGENTS.md principles. Check off in order. No extra scope.
+
+## P0 - Scaffold
+- [x] Init Next.js + TS strict + ESLint + Prisma in repo root
+- [x] `lib/config.ts`: env loader (DATABASE_URL, LLM_API_KEY, STT_API_KEY, LLM_MODEL, UPLOAD_DIR). No hardcoded values.
+- [x] Prisma schema: `Case(id, title, scratchpadText, status, createdAt, updatedAt)`, `Report(id, caseId, templateId, templateVersion, data Json, createdAt)`. Migration runs against local Postgres.
+- [x] Verify: `npx tsc --noEmit`, `npx prisma validate`, `npm run build`
+- [x] Run against real DB (needs your postgres password): set `DATABASE_URL` in `.env`, then `CREATE DATABASE discharge_mvp;` + `npx prisma migrate dev --name init` (done: migration `init` applied)
+
+## P1 - Cases + Notes (many artifacts, ordered blocks)
+- [x] Prisma `Block` model; backfilled from legacy scratchpad; `scratchpadText` dropped (migration `20260914090000_blocks`, local + prod)
+- [x] API: `POST /api/cases/:id/blocks` (text), `POST /api/cases/:id/blocks/audio` (upload/dictation -> Google STT -> audio block), `PUT/DELETE /api/blocks/:blockId` (edit title/text/position, delete)
+- [x] UI `app/cases/[id]/page.tsx` + `CaseClient` + `BlockCard`: add text/dictate/upload/import blocks, per-block autosave, reorder up/down, delete
+- [x] `POST /api/cases/:id/generate` reads ordered blocks from DB (no client-sent text), skips empties
+- [x] Proper UI: `app/globals.css` design system, topbar, cards, toolbar, status pills, banners, print stylesheet (draft form hidden on print)
+- [x] Verify live 14-Sep: 2 text blocks + real audio upload transcribed via `medical_dictation`, edit, reorder persist, generate 4/17 on sparse test content, delete, page 200
+- [x] Verify live 15-Sep: real WhatsApp voice note (ogg/Opus) transcribed end-to-end — added OGG OpusHead sample-rate probing (Google can't sniff it; header said 48000). Medical model even section-tags ([ CONSULTANT ], HISTORY, CHIEF COMPLAINTS).
+- [x] No stale empties: `/cases/new` renders without DB writes (verified: visit creates 0 rows); case row created lazily on first note with title; all-empty report save rejected 400
+- [x] Audio playback: `GET /api/cases/:id/audio/:filename` serves local files (200 + correct type, traversal 404s); player in audio blocks. Ephemeral on Vercel by design (per-session).
+
+## P2 - Template Registry (modular, 1 template)
+- [x] `lib/templates/registry.ts`: `getTemplate(id)` loader, no hardcoded if/else chains
+- [x] `lib/templates/discharge_general_v1.schema.json`: 17 sections (personal_details, consultants, complaints_on_reporting, history_present_illness, past_history, physical_findings, lab_data, investigative_procedure, course_of_treatment, discussion, condition_on_discharge, further_advice, seek_help_if, handed_over_by, handed_over_to, cross_consultation, consultation_unit). Nullable where missing allowed.
+- [x] `lib/templates/discharge_general_v1.prompt.ts`: system + user builder taking scratchpadText, enforces JSON schema + null-if-missing + no invention
+- [x] Zod schema generated/derived from JSON for validation
+- [x] Verify: registry returns schema+prompt for `discharge_general_v1`, validation accepts full + partial (nulls) payload (checked: 17 fields, all-nulls parse ok)
+
+## P3 - Generate + Review (mobile review workflow + feedback improve)
+- [x] One initial extraction only. No blind re-extraction: sections improve from clinician feedback (typed or dictated) via `improveField` (notes + current value + feedback, grounded, never invents)
+- [x] API `POST .../reports/:reportId/fields/:key/improve` {feedback, current?}; `POST /api/transcribe` (voice feedback, no DB write); blind-regenerate route + `extractField` removed
+- [x] Shared `useRecorder` hook (notes dictate + feedback dictate); Escape closes overlays; failed uploads delete orphan audio; status flips to ready only on successful generate
+- [x] Verify live 14-Sep: feedback applied ("150/90" correction), empty feedback 400, bogus field 400, transcribe-only ok, prod improve ok, old route 404; prod deployed + green
+- [x] Verify with real screenshots (headless Chrome + CDP, mobile 390px + desktop 1280px, scripted taps opening section sheet + overflow menu): fixed page-wide horizontal overflow (grid min-content via nowrap previews), missing viewport meta, status-pill CSS collision, notes-preview clamp; demo data purged; prod deployed + 200
+- [x] Full visual QA pass (every page × mobile/desktop, scripted taps: sheets, menu, preview, show-more, scroll; zero console errors on all loads; print CSS computed-style check + branded not-found page). Not screenshot-verifiable here: live mic recording (needs hardware), real print-dialog output.
+
+## P4 - Save / Print
+- [x] API: `GET /api/cases/:id/reports/latest`, `POST /api/cases/:id/finalize` (sets Case.status=finalized)
+- [x] `lib/pdf/pdf-engine.tsx` (shared) + `lib/pdf/layouts/discharge_general_v1.tsx` (header slots for hospital name/logo via props/config, 17 sections, signatures for handed_over_by/to)
+- [x] UI: `Print / Export PDF` button -> generates PDF of latest report. Draft shows "AI draft - verify" banner.
+- [x] Verify: PDF contains all 17 sections, nulls render as "-" not crash, print from browser works (ReportPrint renders all schema fields, null -> "-"; case page returns 200)
+
+## P5 - MVP Hardening
+- [x] `.env.example` + README run steps (postgres create + migrate + dev). No secrets committed.
+- [x] Empty/error states: no case, STT fail, LLM fail, PDF fail
+- [x] Final verify: full loop new case -> scratchpad -> generate -> edit -> save -> finalize -> PDF + `tsc` + `build` clean (verified live end-to-end 14-Sep: case created, saved, generated 14/17, re-saved, latest ok, finalized, page 200, `tsc`/`build`/`prisma validate` clean. Voice live-test pending `GOOGLE_CREDENTIALS_JSON`; without creds STT fails fast with clean 500, no crash.)
+- [ ] Do not add: OCR, redact, bookmarking, auth roles, tests, S3, queues, i18n
+
+## Deploy (Vercel)
+- [x] Link project via Vercel CLI (`vercel link`), deploy `vercel deploy --prod` -> https://discharge-report-ai.vercel.app
+- [x] Copy local `.env` to Vercel (Production + Development, 7 vars). Preview envs skipped: CLI requires a connected Git repo, this project has none.
+- [x] Point `DATABASE_URL` to cloud Postgres (Supabase pooler `:6543?pgbouncer=true` on Vercel production, sensitive; direct/session pooler for `migrate deploy`), redeploy, run `prisma migrate deploy`. Local `uploads/` is ephemeral on serverless - audio upload needs object storage later.
+- [x] Prod E2E verified live: case created, generated 12/17 via Go/mimo-v2.5, finalized. (Fixed along the way: stdin-piped `vercel env add` stored trailing `\r\n` in values -> Go rejected model; re-set all vars via `--value` + `--sensitive`.)
+
+## Future (do not build now)
+- Image/OCR input, multi-file provenance, diarization, multilingual
+- Template admin UI, branding themes, signature workflow
+- Cloud DB/storage, background jobs, multi-user + audit, eval harness

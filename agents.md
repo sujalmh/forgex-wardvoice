@@ -1,0 +1,59 @@
+# AGENTS.md - Discharge Report AI (MVP)
+
+## Project
+Web app (Next.js + TypeScript + Prisma + local Postgres) for English discharge reports.
+Cloud LLM/STT. No image/OCR. No bookmarking. No redact util (was only for images/OCR).
+
+Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by Google STT) -> Generate (LLM structured output over combined blocks) -> Edit -> Save / Print PDF.
+
+Single template in MVP: `discharge_general_v1` (17 sections). Code must allow adding templates without pipeline rewrite.
+
+## Stack
+- Next.js App Router, TypeScript strict
+- Prisma + local Postgres (`DATABASE_URL` in `.env`, never hardcoded)
+- Local disk `uploads/` for audio (path in DB only)
+- Cloud: OpenCode Go (OpenAI-compatible, `LLM_BASE_URL=https://opencode.ai/zen/go/v1`, cheap test model `LLM_MODEL=mimo-v2.5`) for extraction; Google STT `medical_dictation` (`STT_PROVIDER=google`, creds via `GOOGLE_CREDENTIALS_JSON`) for voice
+- PDF: single layout component per template
+
+## Working Principles (must follow)
+1. No overengineering. MVP only. No queues, no auth roles, no S3, no OCR seams beyond a TODO comment.
+2. No redundant code, wrappers, comments, conditions. One function does one thing. Delete dead code. Comment only why, not what.
+3. No redundant tests. No tests in MVP unless explicitly asked.
+4. Verify all changes. `npx tsc --noEmit` + `npm run build` + manual happy-path must pass before done.
+5. Think before changing. Choose close-to-optimal minimal edit. Read existing code first, reuse it.
+6. Do not hardcode anything. No ports, URLs, model names, template IDs, field labels in code. Use `.env`, `lib/config.ts`, `lib/templates/registry.ts`, schema JSON.
+7. Make modular code. `lib/ai/`, `lib/templates/`, `components/`, `lib/pdf/` separated. Template logic never leaks into pages/API routes.
+
+## Rules
+- Read file before editing. Keep edits minimal and scoped.
+- Config: all env via `lib/config.ts` with validation. Fail fast if missing.
+- Templates: schema JSON drives validation (Zod), DynamicForm UI, LLM `json_schema`, and PDF. To add template: add `schema.json` + `prompt.ts` + pdf layout + registry entry. No if/else on templateId in business logic.
+- API routes thin: validate -> call lib function -> return. No AI/PDF logic in route files.
+- Frontend: server components by default, client only for scratchpad editor / form. No extra state libs.
+- DB: Prisma migrations only. No raw SQL unless required.
+- Notes are `Block` rows (`caseId, kind: text|audio, title, text, audioPath?, position`). Generate combines blocks in order; empty blocks are skipped. Never store note text anywhere else.
+- LLM: must request JSON schema, allow `null` for missing fields, never invent labs/meds. Prompt lives in `lib/templates/<id>.prompt.ts`.
+- PDF: `lib/pdf/layouts/<id>.tsx` + shared `pdf-engine`. Hospital name/logo via template config/props, not hardcoded.
+
+## Verify (run every time)
+```
+npx tsc --noEmit
+npm run build
+npx prisma validate
+```
+Manual: new case -> type + mic/upload -> Generate -> edit -> Save -> Print PDF works.
+
+## Do Not
+- Add OCR, redaction, bookmarking, auth RBAC, docker, S3, queues, i18n, test suites.
+- Add wrapper types, util-of-utils, feature flags, or placeholder conditions.
+- Commit `.env`, `uploads/*`, `node_modules`.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
