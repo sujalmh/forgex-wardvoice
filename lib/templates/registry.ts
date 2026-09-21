@@ -1,4 +1,7 @@
-import schema from "./discharge_general_v1.schema.json";
+import schemaV1 from "./discharge_general_v1.schema.json";
+import schemaV2 from "./discharge_general_v2.schema.json";
+import * as promptV1 from "./discharge_general_v1.prompt";
+import * as promptV2 from "./discharge_general_v2.prompt";
 
 export type TemplateField = { key: string; label: string; type: string };
 export type TemplateDefinition = {
@@ -9,10 +12,18 @@ export type TemplateDefinition = {
 };
 
 const templates: Record<string, TemplateDefinition> = {
-  [schema.id]: schema as TemplateDefinition,
+  [schemaV1.id]: schemaV1 as TemplateDefinition,
+  [schemaV2.id]: schemaV2 as TemplateDefinition,
 };
 
-export const DEFAULT_TEMPLATE_ID = schema.id;
+type PromptModule = { SYSTEM_PROMPT: string; buildUserPrompt: (t: TemplateDefinition, s: string) => string };
+
+const prompts: Record<string, PromptModule> = {
+  [schemaV1.id]: promptV1,
+  [schemaV2.id]: promptV2,
+};
+
+export const DEFAULT_TEMPLATE_ID = schemaV2.id;
 
 export function getTemplate(id: string): TemplateDefinition {
   const t = templates[id];
@@ -22,4 +33,10 @@ export function getTemplate(id: string): TemplateDefinition {
 
 export function listTemplates(): TemplateDefinition[] {
   return Object.values(templates);
+}
+
+export function getPrompt(id: string): PromptModule {
+  const p = prompts[id];
+  if (!p) throw new Error(`Unknown template ${id}`);
+  return p;
 }

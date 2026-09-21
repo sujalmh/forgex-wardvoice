@@ -1,8 +1,7 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import { config } from "../config";
-import { getTemplate } from "../templates/registry";
-import { SYSTEM_PROMPT, buildUserPrompt } from "../templates/discharge_general_v1.prompt";
+import { getTemplate, getPrompt } from "../templates/registry";
 import { zodForTemplate } from "../templates/validation";
 
 function stripFences(s: string): string {
@@ -23,6 +22,7 @@ function llmClient(sessionId?: string) {
 export async function extractReport(scratchpadText: string, templateId: string, sessionId?: string) {
   if (!scratchpadText.trim()) throw new Error("Scratchpad is empty");
   const template = getTemplate(templateId);
+  const { SYSTEM_PROMPT, buildUserPrompt } = getPrompt(templateId);
   const res = await llmClient(sessionId).chat.completions.create({
     model: config.llmModel,
     messages: [
@@ -48,6 +48,7 @@ export async function improveField(
   const template = getTemplate(templateId);
   const field = template.fields.find((f) => f.key === key);
   if (!field) throw new Error(`Unknown field ${key}`);
+  const { SYSTEM_PROMPT } = getPrompt(templateId);
   const res = await llmClient(sessionId).chat.completions.create({
     model: config.llmModel,
     messages: [
