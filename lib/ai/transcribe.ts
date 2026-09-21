@@ -55,8 +55,139 @@ function googleClient(): SpeechClient {
   return new SpeechClient();
 }
 
-async function transcribeGoogle(audio: Buffer, mimeType: string): Promise<string> {
-  const client = googleClient();
+// Google rejects inline audio longer than ~60s ("use a GCS URI"). Split such
+// files into frame-aligned chunks and transcribe each chunk instead.
+const CHUNK_SECONDS = 50;
+
+function isDurationLimitError(e: unknown): boolean {
+  const m = e instanceof Error ? e.message : String(e);
+  return /exceeds duration limit|GCS URI/i.test(m);
+}
+
+const MP3_BITRATES: Record<number, number[]> = {
+  3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0],
+  2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0],
+  0: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0],
+};
+
+const MP3_RATES: Record<number, number[]> = {
+  3: [44100, 48000, 32000],
+  2: [22050, 24000, 16000],
+  0: [11025, 12000, 8000],
+};
+
+function isMp3Sync(b: Buffer, i: number): boolean {
+  return i + 1 < b.length && b[i] === 0xff && (b[i + 1] & 0xe0) === 0xe0;
+}
+
+export function splitMp3(audio: Buffer, maxSeconds = CHUNK_SECONDS, overlapSeconds = 5): Buffer[] | null {
+  let base = 0;
+  if (audio.length > 10 && audio[0] === 0x49 && audio[1] === 0x44 && audio[2] === 0x33) {
+    base = 10 + (((audio[6] & 0x7f) << 21) | ((audio[7] & 0x7f) << 14) | ((audio[8] & 0x7f) << 7) | (audio[9] & 0x7f));
+  }
+  const fStart: number[] = [];
+  const fEnd: number[] = [];
+  const fEndTime: number[] = [];
+  let t = 0;
+  let i = base;
+  while (i + 4 <= audio.length) {
+    if (!isMp3Sync(audio, i)) {
+      i += 1;
+      continue;
+    }
+    const ver = (audio[i + 1] >> 3) & 0x03;
+    const layer = (audio[i + 1] >> 1) & 0x03;
+    const bri = (audio[i + 2] >> 4) & 0x0f;
+    const sri = (audio[i + 2] >> 2) & 0x03;
+    const pad = (audio[i + 2] >> 1) & 0x01;
+    if (ver === 1 || layer !== 1 || bri === 0 || bri === 15 || sri === 3) {
+      i += 1;
+      continue;
+    }
+    const len = Math.floor((((ver === 3 ? 144 : 72) * MP3_BITRATES[ver][bri] * 1000) / MP3_RATES[ver][sri])) + pad;
+    if (len < 21 || i + len > audio.length) {
+      i += 1;
+      continue;
+    }
+    const end = i + len;
+    const rest = audio.length - end;
+    if (rest > 256 && !isMp3Sync(audio, end)) {
+      i += 1;
+      continue;
+    }
+    fStart.push(i);
+    fEnd.push(end);
+    t += (ver === 3 ? 1152 : 576) / MP3_RATES[ver][sri];
+    fEndTime.push(t);
+    i = end;
+    if (rest <= 256) break; // trailing tag bytes; stop framing here
+  }
+  const n = fStart.length;
+  if (n === 0) return null;
+  if (fEndTime[n - 1] <= maxSeconds) return [audio.subarray(base)];
+  // Windows of maxSeconds stepped by (maxSeconds - overlap) so a word cut at
+  // one boundary is whole inside the neighboring chunk.
+  const ranges: Array<[number, number]> = [];
+  let wStart = 0;
+  let fi = 0;
+  for (;;) {
+    while (fi < n && fEndTime[fi] <= wStart) fi++;
+    if (fi >= n) break;
+    let fj = fi;
+    while (fj + 1 < n && fEndTime[fj + 1] <= wStart + maxSeconds) fj++;
+    ranges.push([fStart[fi], fEnd[fj]]);
+    if (fj === n - 1) break;
+    const wEnd = fEndTime[fj];
+    wStart = wEnd - overlapSeconds <= wStart ? wEnd : wEnd - overlapSeconds;
+  }
+  ranges[ranges.length - 1][1] = audio.length; // include trailing tag bytes
+  return ranges.map(([a, b]) => audio.subarray(a, b));
+}
+
+function splitAudio(audio: Buffer, mimeType: string): Buffer[] | null {
+  const clean = mimeType.split(";")[0].trim().toLowerCase();
+  if (clean === "audio/mpeg" || clean === "audio/mp3") return splitMp3(audio);
+  return null;
+}
+
+const normWord = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// Merge chunk transcripts across their audio overlap: find the longest run of
+// trailing words from a that reappears near the start of b, so a word cut at
+// the boundary (dropped or mangled in one chunk) survives from the other.
+function stitchPair(a: string, b: string): string {
+  const aw = a.split(/\s+/);
+  const bw = b.split(/\s+/);
+  const an = aw.map(normWord);
+  const bn = bw.map(normWord);
+  const maxL = Math.min(15, aw.length, bw.length);
+  for (let L = maxL; L >= 4; L--) {
+    const suffix = an.slice(aw.length - L);
+    if (suffix.some((w) => !w)) continue;
+    const limit = Math.min(20, bw.length - L);
+    for (let j = 0; j <= limit; j++) {
+      let ok = true;
+      for (let m = 0; m < L; m++) {
+        if (!bn[j + m] || bn[j + m] !== suffix[m]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return [...aw, ...bw.slice(j + L)].join(" ");
+    }
+  }
+  return `${a}\n${b}`;
+}
+
+export function stitchTranscripts(parts: string[]): string {
+  const clean = parts.map((p) => p.trim()).filter(Boolean);
+  if (clean.length === 0) return "";
+  let merged = clean[0];
+  for (let k = 1; k < clean.length; k++) merged = stitchPair(merged, clean[k]);
+  return merged;
+}
+
+async function recognizeOnce(client: SpeechClient, audio: Buffer, mimeType: string): Promise<string> {
   const cleanMime = mimeType.split(";")[0].trim().toLowerCase();
   const encoding = (GOOGLE_ENCODINGS[cleanMime] ?? "WEBM_OPUS") as AudioEncoding;
   // The client defaults sample rate to 48000 and cannot sniff OGG Opus;
@@ -74,6 +205,19 @@ async function transcribeGoogle(audio: Buffer, mimeType: string): Promise<string
   })) as unknown as [LrOp];
   const [res] = await op.promise();
   return (res.results ?? []).map((r) => r.alternatives?.[0]?.transcript ?? "").join("\n");
+}
+
+async function transcribeGoogle(audio: Buffer, mimeType: string): Promise<string> {
+  const client = googleClient();
+  try {
+    return await recognizeOnce(client, audio, mimeType);
+  } catch (e) {
+    if (!isDurationLimitError(e)) throw e;
+    const chunks = splitAudio(audio, mimeType);
+    if (!chunks || chunks.length < 2) throw e;
+    const parts = await Promise.all(chunks.map((c) => recognizeOnce(client, c, mimeType)));
+    return stitchTranscripts(parts);
+  }
 }
 
 export async function transcribeBuffer(audio: Buffer, mimeType = "audio/webm"): Promise<string> {
