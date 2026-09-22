@@ -1,4 +1,5 @@
 import { config } from "@/lib/config";
+import { imageOcrEnabled } from "@/lib/ai/ocr";
 import { getTemplate, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
 import { CaseClient } from "../[id]/CaseClient";
 
@@ -10,6 +11,7 @@ export default async function NewCasePage() {
     <CaseClient
       id={null}
       hospitalName={config.hospitalName}
+      imageEnabled={imageOcrEnabled()}
       initialTitle="Untitled case"
       initialBlocks={[]}
       initialStatus="draft"

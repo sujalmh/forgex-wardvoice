@@ -3,7 +3,7 @@ import schemaV2 from "./discharge_general_v2.schema.json";
 import * as promptV1 from "./discharge_general_v1.prompt";
 import * as promptV2 from "./discharge_general_v2.prompt";
 
-export type TemplateField = { key: string; label: string; type: string };
+export type TemplateField = { key: string; label: string; type: string; hint?: string };
 export type TemplateDefinition = {
   id: string;
   name: string;

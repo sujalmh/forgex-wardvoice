@@ -2,9 +2,9 @@
 
 ## Project
 Web app (Next.js + TypeScript + Prisma + local Postgres) for English discharge reports.
-Cloud LLM/STT. No image/OCR. No bookmarking. No redact util (was only for images/OCR).
+Cloud LLM/STT/OCR. Image OCR is config-gated and disabled until an OCR provider is set. No bookmarking. No redact util (was only for images/OCR).
 
-Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by Google STT) -> Generate (LLM structured output over combined blocks) -> Edit -> Save / Print PDF.
+Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by Google STT + image blocks OCR'd to text) -> Generate (LLM structured output over combined blocks) -> Edit -> Save / Print PDF.
 
 Single template in MVP: `discharge_general_v1` (17 sections). Code must allow adding templates without pipeline rewrite.
 
@@ -12,11 +12,11 @@ Single template in MVP: `discharge_general_v1` (17 sections). Code must allow ad
 - Next.js App Router, TypeScript strict
 - Prisma + local Postgres (`DATABASE_URL` in `.env`, never hardcoded)
 - Local disk `uploads/` for audio (path in DB only)
-- Cloud: OpenCode Go (OpenAI-compatible, `LLM_BASE_URL=https://opencode.ai/zen/go/v1`, cheap test model `LLM_MODEL=mimo-v2.5`) for extraction; Google STT `medical_dictation` (`STT_PROVIDER=google`, creds via `GOOGLE_CREDENTIALS_JSON`) for voice
+- Cloud: OpenCode Go (OpenAI-compatible, `LLM_BASE_URL=https://opencode.ai/zen/go/v1`, cheap test model `LLM_MODEL=mimo-v2.5`) for extraction; Google STT `medical_dictation` (`STT_PROVIDER=google`, creds via `GOOGLE_CREDENTIALS_JSON`) for voice; image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
 - PDF: single layout component per template
 
 ## Working Principles (must follow)
-1. No overengineering. MVP only. No queues, no auth roles, no S3, no OCR seams beyond a TODO comment.
+1. No overengineering. MVP only. No queues, no auth roles, no S3.
 2. No redundant code, wrappers, comments, conditions. One function does one thing. Delete dead code. Comment only why, not what.
 3. No redundant tests. No tests in MVP unless explicitly asked.
 4. Verify all changes. `npx tsc --noEmit` + `npm run build` + manual happy-path must pass before done.
@@ -31,7 +31,8 @@ Single template in MVP: `discharge_general_v1` (17 sections). Code must allow ad
 - API routes thin: validate -> call lib function -> return. No AI/PDF logic in route files.
 - Frontend: server components by default, client only for scratchpad editor / form. No extra state libs.
 - DB: Prisma migrations only. No raw SQL unless required.
-- Notes are `Block` rows (`caseId, kind: text|audio, title, text, audioPath?, position`). Generate combines blocks in order; empty blocks are skipped. Never store note text anywhere else.
+- Notes are `Block` rows (`caseId, kind: text|audio|image, title, text, audioPath?, imagePath?, position`). Generate combines blocks in order; empty blocks are skipped. Never store note text anywhere else.
+- Image OCR: `lib/ai/ocr.ts` gated by `imageOcrEnabled()`; no UI and 503 until `IMAGE_OCR_PROVIDER` + `IMAGE_OCR_MODEL` are set. Never mock OCR output.
 - LLM: must request JSON schema, allow `null` for missing fields, never invent labs/meds. Prompt lives in `lib/templates/<id>.prompt.ts`.
 - PDF: `lib/pdf/layouts/<id>.tsx` + shared `pdf-engine`. Hospital name/logo via template config/props, not hardcoded.
 
@@ -44,7 +45,7 @@ npx prisma validate
 Manual: new case -> type + mic/upload -> Generate -> edit -> Save -> Print PDF works.
 
 ## Do Not
-- Add OCR, redaction, bookmarking, auth RBAC, docker, S3, queues, i18n, test suites.
+- Add redaction, bookmarking, auth RBAC, docker, S3, queues, i18n, test suites.
 - Add wrapper types, util-of-utils, feature flags, or placeholder conditions.
 - Commit `.env`, `uploads/*`, `node_modules`.
 

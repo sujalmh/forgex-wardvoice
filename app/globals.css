@@ -287,8 +287,25 @@ body {
 .sec-chev { flex: none; color: var(--faint); font-size: 19px; line-height: 1; }
 
 /* Notes panel */
-.notes-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 12px 14px 4px; }
+.notes-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; padding: 12px 14px 4px; }
 .notes-actions .btn { padding-left: 6px; padding-right: 6px; }
+
+/* Recorder takes over the action row while capturing, so the current take is unambiguous. */
+.rec-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 12px 14px 4px;
+}
+.rec-bar .btn { margin-left: auto; }
+.rec-bar .btn + .btn { margin-left: 0; }
+.rec-state { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.rec-indicator { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.rec-timer { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 34px; color: var(--ink); }
+.rec-waves { display: inline-flex; align-items: center; gap: 2px; height: 22px; }
+.rec-wave-bar { width: 3px; min-height: 3px; background: var(--red-dot); border-radius: 999px; transition: height 0.07s linear, opacity 0.07s linear; }
+.rec-wave-bar:nth-child(3n) { opacity: 0.75; }
+.rec-wave-bar:nth-child(3n+1) { opacity: 0.9; }
+
+.note-image { width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .notes-sub-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 14px 10px; }
 .link-btn { border: none; background: none; color: var(--accent); font-size: 12.5px; font-weight: 700; cursor: pointer; padding: 6px 2px; font-family: inherit; white-space: nowrap; }
 .link-btn:hover { color: var(--accent-dark); text-decoration: underline; }
@@ -361,6 +378,8 @@ body {
   font-family: inherit;
 }
 .menu-item:hover { background: var(--surface-2); }
+.menu-item-danger { color: var(--red-ink); }
+.menu-item-danger:hover { background: var(--red-bg); }
 
 /* Print */
 .print-sheet h1 { margin: 0 0 2px; font-size: 20px; letter-spacing: 0.02em; }

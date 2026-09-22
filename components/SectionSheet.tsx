@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRecorder } from "@/components/useRecorder";
+import { RecorderWaves } from "@/components/RecorderWaves";
 
 export function SectionSheet({
   number,
@@ -74,9 +75,33 @@ export function SectionSheet({
             placeholder="Type what's wrong, or dictate it — e.g. BP was 150/90, add diabetes to history."
           />
           <div className="row" style={{ marginTop: 8 }}>
-            <button type="button" className="btn" onClick={mic.toggle} disabled={transcribing}>
-              {mic.recording ? <><span className="rec-dot" />Stop ({mic.seconds}s)</> : "Dictate feedback"}
-            </button>
+            {!mic.recording && !mic.stopped ? (
+              <button type="button" className="btn" onClick={mic.start} disabled={transcribing}>
+                Dictate feedback
+              </button>
+            ) : mic.stopped ? (
+              <>
+                <span className="rec-state">Recorded · {mic.seconds}s</span>
+                <button type="button" className="btn" onClick={mic.retry} disabled={transcribing}>Retry</button>
+                <button type="button" className="btn btn-primary" onClick={mic.submit} disabled={transcribing}>Submit</button>
+              </>
+            ) : mic.paused ? (
+              <>
+                <span className="rec-state">Paused · {mic.seconds}s</span>
+                <button type="button" className="btn" onClick={mic.resume}>Resume</button>
+                <button type="button" className="btn btn-primary" onClick={mic.submit} disabled={transcribing}>Submit</button>
+              </>
+            ) : (
+              <>
+                <span className="rec-indicator">
+                  <span className="rec-dot" aria-hidden="true" />
+                  <span className="rec-timer">{mic.seconds}s</span>
+                  <RecorderWaves levels={mic.levels} active />
+                </span>
+                <button type="button" className="btn" onClick={mic.pause}>Pause</button>
+                <button type="button" className="btn" onClick={mic.stop}>Stop</button>
+              </>
+            )}
             <button
               type="button"
               className="btn"

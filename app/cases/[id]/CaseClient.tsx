@@ -5,6 +5,7 @@ import type { Block } from "@/components/BlockCard";
 import { NotesPanel } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
+import { OverflowMenu } from "@/components/OverflowMenu";
 import { useRecorder } from "@/components/useRecorder";
 import { timeAgo } from "@/components/CasesClient";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
@@ -36,6 +37,7 @@ function rowStatus(approved: boolean, value: string | null | undefined): RowStat
 export function CaseClient({
   id,
   hospitalName,
+  imageEnabled,
   initialTitle,
   initialBlocks,
   initialStatus,
@@ -44,6 +46,7 @@ export function CaseClient({
 }: {
   id: string | null;
   hospitalName: string;
+  imageEnabled: boolean;
   initialTitle: string;
   initialBlocks: Block[];
   initialStatus: string;
@@ -68,6 +71,8 @@ export function CaseClient({
   const [exporting, setExporting] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [busyAudio, setBusyAudio] = useState(false);
+  const [busyImage, setBusyImage] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.createdAt : null);
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -149,6 +154,24 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Transcription failed");
     } finally {
       setBusyAudio(false);
+    }
+  }
+
+  async function postImage(file: File) {
+    setError("");
+    setBusyImage(true);
+    try {
+      const cid = await ensureCase();
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await fetch(`/api/cases/${cid}/blocks/image`, { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Image OCR failed");
+      setBlocks((b) => [...b, json]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Image OCR failed");
+    } finally {
+      setBusyImage(false);
     }
   }
 
@@ -278,6 +301,15 @@ export function CaseClient({
     }
   }
 
+  async function removeCase() {
+    if (!caseId) return;
+    if (!window.confirm("Delete this case with all notes and the report? This cannot be undone.")) return;
+    setError("");
+    const res = await fetch(`/api/cases/${caseId}`, { method: "DELETE" });
+    if (!res.ok) return setError("Delete failed");
+    router.replace("/");
+  }
+
   function changeField(key: string, v: string | null) {
     setDraft((d) => ({ ...d, [key]: v }));
     setApprovals((a) => (a[key] ? { ...a, [key]: false } : a));
@@ -342,11 +374,20 @@ export function CaseClient({
     setOpenKey(nextAfter(key));
   }
 
+  const menuItems = [
+    ...(report ? [{ label: "Preview report", action: () => setPreviewOpen(true) }] : []),
+    ...(report ? [{ label: "Export PDF", action: exportPdf }] : []),
+    ...(report ? [{ label: "Mark all reviewed", action: approveAll }] : []),
+    { label: "Print", action: () => window.print() },
+    ...(caseId ? [{ label: "Delete case", danger: true, action: removeCase }] : []),
+  ];
+
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpenKey(null);
       setPreviewOpen(false);
+      setMenuOpen(false);
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -406,9 +447,20 @@ export function CaseClient({
               >
                 {finalized ? "✓ Finalized" : finalizing ? "Finalizing…" : "✓ Finalize"}
               </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="More case actions"
+              >
+                ⋯
+              </button>
             </div>
           </div>
         </div>
+        {menuOpen && <OverflowMenu items={menuItems} onClose={() => setMenuOpen(false)} />}
 
         <div className="container-wide">
           {error && <p className="banner banner-error" role="alert">{error}</p>}
@@ -454,8 +506,8 @@ export function CaseClient({
                   ) : !hasText ? (
                     <>
                       <p><strong>Notes need content.</strong> Write, dictate or upload at least one note with text to enable Generate.</p>
-                      <button type="button" className="btn btn-sm" onClick={mic.toggle} disabled={busyAudio}>
-                        {mic.recording ? "Stop dictation" : "Dictate a note"}
+                      <button type="button" className="btn btn-sm" onClick={mic.start} disabled={busyAudio}>
+                        Dictate a note
                       </button>
                     </>
                   ) : (
@@ -496,11 +548,12 @@ export function CaseClient({
                 blocks={blocks}
                 caseId={caseId}
                 busyAudio={busyAudio}
-                dictating={mic.recording}
-                dictateSeconds={mic.seconds}
-                onDictate={mic.toggle}
+                busyImage={busyImage}
+                imageEnabled={imageEnabled}
+                recorder={mic}
                 onAdd={addText}
                 onUploadFile={postAudio}
+                onUploadImage={postImage}
                 onImportTxt={importTxt}
                 onDelete={removeBlock}
                 onMove={moveBlock}

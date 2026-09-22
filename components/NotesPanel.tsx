@@ -1,13 +1,28 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import { BlockCard, type Block } from "@/components/BlockCard";
+import { RecorderWaves } from "@/components/RecorderWaves";
 import { timeAgo } from "@/components/CasesClient";
 
-type KindFilter = "all" | "text" | "audio";
+type KindFilter = "all" | "text" | "audio" | "image";
+
+export type Recorder = {
+  recording: boolean;
+  paused: boolean;
+  stopped: boolean;
+  seconds: number;
+  levels: number[];
+  start: () => void;
+  pause: () => void;
+  resume: () => void;
+  stop: () => void;
+  submit: () => void;
+  retry: () => void;
+};
 
 function noteMeta(b: Block): string {
   const parts: string[] = [];
-  parts.push(b.kind === "audio" ? "Voice" : "Text");
+  parts.push(b.kind === "audio" ? "Voice" : b.kind === "image" ? "Image" : "Text");
   if (b.createdAt) parts.push(timeAgo(b.createdAt));
   const len = b.text.trim().length;
   parts.push(len === 0 ? "Empty" : `${len} chars`);
@@ -18,11 +33,12 @@ export function NotesPanel({
   blocks,
   caseId,
   busyAudio,
-  dictating,
-  dictateSeconds,
-  onDictate,
+  busyImage,
+  imageEnabled,
+  recorder,
   onAdd,
   onUploadFile,
+  onUploadImage,
   onImportTxt,
   onDelete,
   onMove,
@@ -30,11 +46,12 @@ export function NotesPanel({
   blocks: Block[];
   caseId: string | null;
   busyAudio: boolean;
-  dictating: boolean;
-  dictateSeconds: number;
-  onDictate: () => void;
+  busyImage: boolean;
+  imageEnabled: boolean;
+  recorder: Recorder;
   onAdd: () => void;
   onUploadFile: (f: File) => void;
+  onUploadImage: (f: File) => void;
   onImportTxt: (f: File) => void;
   onDelete: (id: string) => void;
   onMove: (fullIndex: number, dir: -1 | 1) => void;
@@ -43,13 +60,16 @@ export function NotesPanel({
   const [newestFirst, setNewestFirst] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const uploadRef = useRef<HTMLInputElement | null>(null);
+  const imageRef = useRef<HTMLInputElement | null>(null);
   const txtRef = useRef<HTMLInputElement | null>(null);
 
-  const textCount = blocks.filter((b) => b.kind !== "audio").length;
-  const audioCount = blocks.length - textCount;
+  const countOf = (k: string) => blocks.filter((b) => b.kind === k).length;
+  const textCount = countOf("text");
+  const audioCount = countOf("audio");
+  const imageCount = countOf("image");
 
   const visible = useMemo(() => {
-    const rows = blocks.filter((b) => (kind === "all" ? true : kind === "audio" ? b.kind === "audio" : b.kind !== "audio"));
+    const rows = blocks.filter((b) => (kind === "all" ? true : b.kind === kind));
     const sorted = [...rows].sort((a, b) =>
       newestFirst
         ? +new Date(b.createdAt ?? 0) - +new Date(a.createdAt ?? 0) || b.position - a.position
@@ -75,30 +95,50 @@ export function NotesPanel({
         </button>
       </div>
 
-      <div className="notes-actions">
-        <button
-          type="button"
-          className={`btn${dictating ? " btn-recording" : ""}`}
-          onClick={onDictate}
-          disabled={busyAudio}
-          aria-label={dictating ? `Stop dictation, recording ${dictateSeconds} seconds` : "Dictate a note"}
-        >
-          {dictating ? (
+      {recorder.recording || recorder.stopped ? (
+        <div className="rec-bar">
+          {recorder.stopped ? (
             <>
-              <span className="rec-dot" aria-hidden="true" />
-              Stop · {dictateSeconds}s
+              <span className="rec-state">Recorded · {recorder.seconds}s</span>
+              <button type="button" className="btn btn-sm" onClick={recorder.retry} disabled={busyAudio}>Retry</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={busyAudio}>Submit</button>
+            </>
+          ) : recorder.paused ? (
+            <>
+              <span className="rec-state">Paused · {recorder.seconds}s</span>
+              <button type="button" className="btn btn-sm" onClick={recorder.resume}>Resume</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={busyAudio}>Submit</button>
             </>
           ) : (
-            "Dictate"
+            <>
+              <span className="rec-indicator">
+                <span className="rec-dot" aria-hidden="true" />
+                <span className="rec-timer">{recorder.seconds}s</span>
+                <RecorderWaves levels={recorder.levels} active />
+              </span>
+              <button type="button" className="btn btn-sm" onClick={recorder.pause}>Pause</button>
+              <button type="button" className="btn btn-sm" onClick={recorder.stop}>Stop</button>
+            </>
           )}
-        </button>
-        <button type="button" className="btn" onClick={onAdd}>
-          + Note
-        </button>
-        <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busyAudio || dictating}>
-          Upload
-        </button>
-      </div>
+        </div>
+      ) : (
+        <div className="notes-actions">
+          <button type="button" className="btn" onClick={recorder.start} disabled={busyAudio}>
+            Dictate
+          </button>
+          <button type="button" className="btn" onClick={onAdd}>
+            + Note
+          </button>
+          <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busyAudio}>
+            Upload
+          </button>
+          {imageEnabled && (
+            <button type="button" className="btn" onClick={() => imageRef.current?.click()} disabled={busyImage}>
+              Image
+            </button>
+          )}
+        </div>
+      )}
       <div className="notes-sub-actions">
         <div className="seg" role="group" aria-label="Filter notes by type">
           {(
@@ -106,6 +146,7 @@ export function NotesPanel({
               ["all", `All (${blocks.length})`],
               ["text", `Text (${textCount})`],
               ["audio", `Voice (${audioCount})`],
+              ...(imageEnabled ? [["image", `Image (${imageCount})`]] : []),
             ] as [KindFilter, string][]
           ).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
@@ -129,6 +170,20 @@ export function NotesPanel({
           e.target.value = "";
         }}
       />
+      {imageEnabled && (
+        <input
+          ref={imageRef}
+          type="file"
+          accept=".jpg,.jpeg,.png,.webp"
+          hidden
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => {
+            if (e.target.files?.[0]) onUploadImage(e.target.files[0]);
+            e.target.value = "";
+          }}
+        />
+      )}
       <input
         ref={txtRef}
         type="file"
@@ -144,13 +199,14 @@ export function NotesPanel({
 
       <div className="notes-scroll">
         {busyAudio && <p className="muted" style={{ margin: "2px 0 6px" }}>Transcribing with medical dictation…</p>}
+        {busyImage && <p className="muted" style={{ margin: "2px 0 6px" }}>Reading image…</p>}
         {blocks.length === 0 ? (
           <div className="notes-empty">
             No notes yet. Dictate, write a note, or upload audio or a .txt file to begin.
           </div>
         ) : visible.length === 0 ? (
           <div className="notes-empty">
-            No {kind === "audio" ? "voice" : "text"} notes. Change the filter to see the rest.
+            No notes of this type. Change the filter to see the rest.
           </div>
         ) : (
           visible.map((b) => {
@@ -166,8 +222,8 @@ export function NotesPanel({
                   onClick={() => setOpenId(open ? null : b.id)}
                   aria-label={`${b.title}, ${noteMeta(b)}${open ? ", collapse" : ", expand"}`}
                 >
-                  <span className={`kind-chip${b.kind === "audio" ? " kind-audio" : ""}`} aria-hidden="true">
-                    {b.kind === "audio" ? "VOICE" : "TEXT"}
+                  <span className={`kind-chip kind-${b.kind}`} aria-hidden="true">
+                    {b.kind === "audio" ? "VOICE" : b.kind === "image" ? "IMAGE" : "TEXT"}
                   </span>
                   <span className="note-head-main">
                     <span className="note-title">{b.title}</span>

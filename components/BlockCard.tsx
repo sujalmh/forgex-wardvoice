@@ -8,6 +8,7 @@ export type Block = {
   title: string;
   text: string;
   audioPath: string | null;
+  imagePath: string | null;
   position: number;
   createdAt?: string;
 };
@@ -57,7 +58,7 @@ export function BlockCard({
     <div>
       <div className="spread" style={{ marginBottom: 8 }}>
         <span className="muted">
-          {block.kind === "audio" ? "Voice note" : "Text note"}
+          {block.kind === "audio" ? "Voice note" : block.kind === "image" ? "Image note" : "Text note"}
           {block.createdAt ? ` · ${timeAgo(block.createdAt)}` : ""}
           {dirty ? " · Unsaved changes" : ""}
           {failed ? " · Save failed" : ""}
@@ -71,14 +72,18 @@ export function BlockCard({
       <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Note title" />
       <textarea
         className="textarea"
-        rows={6}
+        rows={block.kind === "text" ? 6 : 4}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={block.kind === "audio" ? "Transcript…" : "Type or paste notes…"}
+        placeholder={block.kind === "audio" ? "Transcript…" : block.kind === "image" ? "OCR text…" : "Type or paste notes…"}
         aria-label="Note text"
       />
       {block.kind === "audio" && block.audioPath && (
-        <audio controls preload="none" src={`/api/cases/${caseId}/audio/${block.audioPath}`} />
+        <audio controls preload="metadata" src={`/api/cases/${caseId}/audio/${block.audioPath}`} />
+      )}
+      {block.kind === "image" && block.imagePath && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="note-image" src={`/api/cases/${caseId}/images/${block.imagePath}`} alt={block.title} />
       )}
       <div className="note-editor-tools">
         <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || saving}>

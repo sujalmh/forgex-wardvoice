@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getCase } from "@/lib/cases";
 import { config } from "@/lib/config";
+import { imageOcrEnabled } from "@/lib/ai/ocr";
 import { getTemplate, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
 import { CaseClient } from "./CaseClient";
 
@@ -16,8 +17,9 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
     <CaseClient
       id={c.id}
       hospitalName={config.hospitalName}
+      imageEnabled={imageOcrEnabled()}
       initialTitle={c.title}
-      initialBlocks={c.blocks.map((b) => ({ id: b.id, kind: b.kind, title: b.title, text: b.text, audioPath: b.audioPath, position: b.position, createdAt: b.createdAt.toISOString() }))}
+      initialBlocks={c.blocks.map((b) => ({ id: b.id, kind: b.kind, title: b.title, text: b.text, audioPath: b.audioPath, imagePath: b.imagePath, position: b.position, createdAt: b.createdAt.toISOString() }))}
       initialStatus={c.status}
       initialReport={latest ? { id: latest.id, data: latest.data as Record<string, string | null>, approvals: (latest.approvals ?? {}) as Record<string, boolean>, createdAt: latest.createdAt.toISOString() } : null}
       template={template}

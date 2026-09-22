@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { deleteObject } from "./storage";
 
 export function listCases() {
   return prisma.case.findMany({ orderBy: { updatedAt: "desc" }, take: 50 });
@@ -36,4 +37,15 @@ export function getCase(id: string) {
 
 export function updateCase(id: string, data: { title?: string; status?: string }) {
   return prisma.case.update({ data: { ...data }, where: { id } });
+}
+
+export async function deleteCase(id: string) {
+  const blocks = await prisma.block.findMany({ where: { caseId: id }, select: { audioPath: true, imagePath: true } });
+  await prisma.case.delete({ where: { id } });
+  await Promise.all(
+    blocks.flatMap((b) => [
+      b.audioPath ? deleteObject("audio", b.audioPath).catch(() => {}) : null,
+      b.imagePath ? deleteObject("image", b.imagePath).catch(() => {}) : null,
+    ]),
+  );
 }

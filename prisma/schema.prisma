@@ -24,6 +24,7 @@ model Block {
   title     String   @default("Note")
   text      String   @default("")
   audioPath String?
+  imagePath String?
   position  Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
