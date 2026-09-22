@@ -18,7 +18,8 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 - [x] Verify live 14-Sep: 2 text blocks + real audio upload transcribed via `medical_dictation`, edit, reorder persist, generate 4/17 on sparse test content, delete, page 200
 - [x] Verify live 15-Sep: real WhatsApp voice note (ogg/Opus) transcribed end-to-end — added OGG OpusHead sample-rate probing (Google can't sniff it; header said 48000). Medical model even section-tags ([ CONSULTANT ], HISTORY, CHIEF COMPLAINTS).
 - [x] No stale empties: `/cases/new` renders without DB writes (verified: visit creates 0 rows); case row created lazily on first note with title; all-empty report save rejected 400
-- [x] Audio playback: `GET /api/cases/:id/audio/:filename` serves files (200 + correct type, traversal 404s); player in audio blocks. Prod uses R2 (`STORAGE_PROVIDER=r2`, shared `real-estate-rent-app` bucket under `discharge-audio/` prefix); local dev uses `uploads/`.
+- [x] Delete case: `DELETE /api/cases/:id` (cascade blocks/reports + deletes stored audio via `deleteAudio`), overflow-menu item with confirm, redirects home (verified live locally: 200, rows gone, re-delete 404)
+- [x] Audio playback: `GET /api/cases/:id/audio/:filename` serves files (200 + correct type, traversal 404s); player in audio blocks. Prod uses R2 (`STORAGE_PROVIDER=r2`, shared `real-estate-rent-app` bucket under `discharge-audio/` prefix); local dev uses `uploads/`. Fixed 16-Sep: players stuck at 0:00 because the route ignored `Range` (no `Accept-Ranges`/206, browsers can't resolve duration) — added `getAudioSize`/`getAudioSlice` (R2 `HeadObject` + ranged `GetObject`) with 206/416 handling + `preload="metadata"`; also fixed local-only STT crash (dotenv unescapes `\n` in `GOOGLE_CREDENTIALS_JSON` -> tolerant parse).
 
 ## P2 - Template Registry (modular, 1 template)
 - [x] `lib/templates/registry.ts`: `getTemplate(id)` loader, no hardcoded if/else chains
@@ -31,6 +32,7 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 - [x] One initial extraction only. No blind re-extraction: sections improve from clinician feedback (typed or dictated) via `improveField` (notes + current value + feedback, grounded, never invents)
 - [x] API `POST .../reports/:reportId/fields/:key/improve` {feedback, current?}; `POST /api/transcribe` (voice feedback, no DB write); blind-regenerate route + `extractField` removed
 - [x] Shared `useRecorder` hook (notes dictate + feedback dictate); Escape closes overlays; failed uploads delete orphan audio; status flips to ready only on successful generate
+- [x] Recorder controls: while recording show Pause + Stop; Stop parks the take (Retry + Submit); while paused show Resume + Submit only; timer freezes on pause
 - [x] Verify live 14-Sep: feedback applied ("150/90" correction), empty feedback 400, bogus field 400, transcribe-only ok, prod improve ok, old route 404; prod deployed + green
 - [x] Verify with real screenshots (headless Chrome + CDP, mobile 390px + desktop 1280px, scripted taps opening section sheet + overflow menu): fixed page-wide horizontal overflow (grid min-content via nowrap previews), missing viewport meta, status-pill CSS collision, notes-preview clamp; demo data purged; prod deployed + 200
 - [x] Full visual QA pass (every page × mobile/desktop, scripted taps: sheets, menu, preview, show-more, scroll; zero console errors on all loads; print CSS computed-style check + branded not-found page). Not screenshot-verifiable here: live mic recording (needs hardware), real print-dialog output.
@@ -45,7 +47,13 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 - [x] `.env.example` + README run steps (postgres create + migrate + dev). No secrets committed.
 - [x] Empty/error states: no case, STT fail, LLM fail, PDF fail
 - [x] Final verify: full loop new case -> scratchpad -> generate -> edit -> save -> finalize -> PDF + `tsc` + `build` clean (verified live end-to-end 14-Sep: case created, saved, generated 14/17, re-saved, latest ok, finalized, page 200, `tsc`/`build`/`prisma validate` clean. Voice live-test pending `GOOGLE_CREDENTIALS_JSON`; without creds STT fails fast with clean 500, no crash.)
-- [ ] Do not add: OCR, redact, bookmarking, auth roles, tests, S3, queues, i18n
+- [ ] Do not add: redact, bookmarking, auth roles, tests, S3, queues, i18n
+
+## P6 - Image handling (config-gated, disabled)
+- [x] `POST /api/cases/:id/blocks/image` (upload -> `ocrImage` -> image block) + `GET /api/cases/:id/images/:filename` (serve, `discharge-images/` prefix); `Block.imagePath` migration
+- [x] `lib/ai/ocr.ts` provider seam; `imageOcrEnabled()` true only when `IMAGE_OCR_PROVIDER` + `IMAGE_OCR_MODEL` set. Unset (default) -> upload route 503, UI hidden. No mock OCR output.
+- [x] UI: image pill/preview in `BlockCard`; "Image" upload button shown only when enabled
+- [ ] Connect a real OCR provider (set `IMAGE_OCR_PROVIDER`, `IMAGE_OCR_MODEL`, key/base URL) and verify live upload -> OCR -> generate
 
 ## Deploy (Vercel)
 - [x] Link project via Vercel CLI (`vercel link`), deploy `vercel deploy --prod` -> https://discharge-report-ai.vercel.app
@@ -55,6 +63,6 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 - [x] Prod E2E verified live: case created, generated 12/17 via Go/mimo-v2.5, finalized. (Fixed along the way: stdin-piped `vercel env add` stored trailing `\r\n` in values -> Go rejected model; re-set all vars via `--value` + `--sensitive`.)
 
 ## Future (do not build now)
-- Image/OCR input, multi-file provenance, diarization, multilingual
+- Image/OCR provider hookup (seam built in P6, disabled), multi-file provenance, diarization, multilingual
 - Template admin UI, branding themes, signature workflow
 - Cloud DB/storage, background jobs, multi-user + audit, eval harness

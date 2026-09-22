@@ -4,7 +4,7 @@ export function OverflowMenu({
   items,
   onClose,
 }: {
-  items: { label: string; action: () => void }[];
+  items: { label: string; action: () => void; danger?: boolean }[];
   onClose: () => void;
 }) {
   return (
@@ -14,7 +14,7 @@ export function OverflowMenu({
           <button
             key={it.label}
             type="button"
-            className="menu-item"
+            className={`menu-item${it.danger ? " menu-item-danger" : ""}`}
             onClick={() => {
               onClose();
               it.action();

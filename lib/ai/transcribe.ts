@@ -1,5 +1,7 @@
 import OpenAI, { toFile } from "openai";
+import { randomUUID } from "node:crypto";
 import { SpeechClient } from "@google-cloud/speech";
+import { Storage } from "@google-cloud/storage";
 import { config } from "../config";
 
 type LrRequest = Parameters<SpeechClient["longRunningRecognize"]>[0];
@@ -41,10 +43,22 @@ function oggOpusSampleRate(audio: Buffer): number | undefined {
   return OPUS_RATES.has(rate) ? rate : undefined;
 }
 
+type GoogleCreds = { client_email: string; private_key: string; project_id: string };
+
+function googleCreds(): GoogleCreds | null {
+  const raw = process.env.GOOGLE_CREDENTIALS_JSON;
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as GoogleCreds;
+  } catch {
+    // dotenv unescapes \n inside .env.local, leaving raw newlines that break JSON.parse.
+    return JSON.parse(raw.replace(/\n/g, "\\n").replace(/\r/g, "\\r")) as GoogleCreds;
+  }
+}
+
 function googleClient(): SpeechClient {
-  const json = process.env.GOOGLE_CREDENTIALS_JSON;
-  if (json) {
-    const c = JSON.parse(json) as { client_email: string; private_key: string; project_id: string };
+  const c = googleCreds();
+  if (c) {
     // Bind quota/billing checks to the key's project, not stale machine ADC.
     process.env.GOOGLE_CLOUD_QUOTA_PROJECT ??= c.project_id;
     return new SpeechClient({
@@ -53,6 +67,48 @@ function googleClient(): SpeechClient {
     });
   }
   return new SpeechClient();
+}
+
+function storageClient(): Storage {
+  const c = googleCreds();
+  if (c) {
+    return new Storage({
+      credentials: { client_email: c.client_email, private_key: c.private_key },
+      projectId: c.project_id,
+    });
+  }
+  return new Storage();
+}
+
+// Inline content is capped at ~60s. Longer clips must go via a gs:// URI.
+async function transcribeGoogleViaGcs(
+  client: SpeechClient,
+  audio: Buffer,
+  mime: string,
+  encoding: AudioEncoding,
+  sampleRateHertz: number | undefined,
+): Promise<string> {
+  if (!config.gcsBucket) {
+    throw new Error("Audio longer than ~60s needs a GCS bucket for transcription. Set GCS_BUCKET (gs:// bucket the service account can write) and retry.");
+  }
+  const key = `stt-${randomUUID()}${EXT_FOR_MIME[mime] ?? ".webm"}`;
+  const bucket = storageClient().bucket(config.gcsBucket);
+  await bucket.file(key).save(audio, { metadata: { contentType: mime } });
+  try {
+    const [op] = (await client.longRunningRecognize({
+      audio: { uri: `gs://${config.gcsBucket}/${key}` },
+      config: {
+        encoding,
+        languageCode: config.sttLanguage,
+        model: config.sttModel,
+        ...(sampleRateHertz ? { sampleRateHertz } : {}),
+      },
+    })) as unknown as [LrOp];
+    const [res] = await op.promise();
+    return (res.results ?? []).map((r) => r.alternatives?.[0]?.transcript ?? "").join("\n");
+  } finally {
+    await bucket.file(key).delete().catch(() => {});
+  }
 }
 
 // Google rejects inline audio longer than ~60s ("use a GCS URI"). Split such
@@ -213,10 +269,18 @@ async function transcribeGoogle(audio: Buffer, mimeType: string): Promise<string
     return await recognizeOnce(client, audio, mimeType);
   } catch (e) {
     if (!isDurationLimitError(e)) throw e;
+    // Prefer local chunk splitting (no GCS needed) for supported formats.
     const chunks = splitAudio(audio, mimeType);
-    if (!chunks || chunks.length < 2) throw e;
-    const parts = await Promise.all(chunks.map((c) => recognizeOnce(client, c, mimeType)));
-    return stitchTranscripts(parts);
+    if (chunks && chunks.length >= 2) {
+      const parts = await Promise.all(chunks.map((c) => recognizeOnce(client, c, mimeType)));
+      return stitchTranscripts(parts);
+    }
+    // Fall back to GCS URI for long non-MP3 audio.
+    const cleanMime = mimeType.split(";")[0].trim().toLowerCase();
+    const encoding = (GOOGLE_ENCODINGS[cleanMime] ?? "WEBM_OPUS") as AudioEncoding;
+    const sampleRateHertz =
+      config.sttSampleRate ?? (encoding === "LINEAR16" ? wavSampleRate(audio) : encoding === "OGG_OPUS" ? oggOpusSampleRate(audio) : undefined);
+    return transcribeGoogleViaGcs(client, audio, cleanMime, encoding, sampleRateHertz);
   }
 }
 

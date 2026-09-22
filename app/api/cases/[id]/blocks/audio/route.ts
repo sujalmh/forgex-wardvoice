@@ -3,7 +3,7 @@ import { extname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createBlock } from "@/lib/blocks";
 import { transcribeBuffer } from "@/lib/ai/transcribe";
-import { putAudio } from "@/lib/storage";
+import { putObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -23,7 +23,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const mime = (audio.type || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
     const text = await transcribeBuffer(buf, mime);
     const filename = `${randomUUID()}${ext}`;
-    await putAudio(filename, buf, mime);
+    await putObject("audio", filename, buf, mime);
     const block = await createBlock(id, {
       kind: "audio",
       title: audio.name.replace(/\.[^.]+$/, "").slice(0, 200) || "Audio note",

@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import { extname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { createBlock } from "@/lib/blocks";
+import { imageOcrEnabled, ocrImage } from "@/lib/ai/ocr";
+import { putObject } from "@/lib/storage";
+
+export const runtime = "nodejs";
+
+const ALLOWED = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const MAX_BYTES = 10 * 1024 * 1024;
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!imageOcrEnabled()) return NextResponse.json({ error: "Image OCR is not configured" }, { status: 503 });
+  const form = await req.formData().catch(() => null);
+  const image = form?.get("image");
+  if (!(image instanceof File)) return NextResponse.json({ error: "No image file" }, { status: 400 });
+  const ext = extname(image.name).toLowerCase();
+  if (!ALLOWED.has(ext)) return NextResponse.json({ error: "Unsupported image type. Use jpg, png, or webp." }, { status: 400 });
+  if (image.size > MAX_BYTES) return NextResponse.json({ error: "Image too large. Keep files under 10 MB." }, { status: 413 });
+  try {
+    const buf = Buffer.from(await image.arrayBuffer());
+    const mime = (image.type || "image/jpeg").split(";")[0].trim().toLowerCase() || "image/jpeg";
+    const text = await ocrImage(buf, mime);
+    const filename = `${randomUUID()}${ext}`;
+    await putObject("image", filename, buf, mime);
+    const block = await createBlock(id, {
+      kind: "image",
+      title: image.name.replace(/\.[^.]+$/, "").slice(0, 200) || "Image note",
+      text,
+      imagePath: filename,
+    });
+    return NextResponse.json(block, { status: 201 });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Image OCR failed" }, { status: 500 });
+  }
+}

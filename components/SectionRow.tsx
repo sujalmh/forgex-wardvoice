@@ -23,17 +23,14 @@ export function SectionRow({
 }) {
   const m = META[status];
   return (
-    <button type="button" className={`sec-row sec-${status}`} onClick={onOpen}>
-      <span className="sec-num">{index + 1}</span>
-      <span className="sec-main">
+    <button type="button" className={`sec-row sec-${status}`} onClick={onOpen} aria-label={`${title}: ${m.text}`}>
+      <span className={`sec-dot st-${status}`} aria-hidden="true">{m.icon}</span>
+      <span className="sec-top">
+        <span className="sec-num">{index + 1}</span>
         <span className="sec-title">{title}</span>
-        <span className="sec-preview">{preview}</span>
+        <span className="sec-chev" aria-hidden="true">›</span>
       </span>
-      <span className={`sec-status st-${status}`}>
-        <span className="st-ic">{m.icon}</span>
-        {m.text}
-      </span>
-      <span className="sec-chev">›</span>
+      <span className="sec-preview">{preview}</span>
     </button>
   );
 }

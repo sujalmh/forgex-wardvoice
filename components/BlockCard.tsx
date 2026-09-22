@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-export type Block = { id: string; kind: string; title: string; text: string; audioPath: string | null; position: number };
+export type Block = { id: string; kind: string; title: string; text: string; audioPath: string | null; imagePath: string | null; position: number };
 
 export function BlockCard({
   caseId,
@@ -49,7 +49,7 @@ export function BlockCard({
     <div className="card" style={{ marginBottom: 12 }}>
       <div className="spread" style={{ marginBottom: 8 }}>
         <div className="row">
-          <span className="pill pill-draft">{block.kind === "audio" ? "🎙 audio" : "📝 text"}</span>
+          <span className="pill pill-draft">{block.kind === "audio" ? "🎙 audio" : block.kind === "image" ? "🖼 image" : "📝 text"}</span>
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: 260 }} aria-label="Block title" />
         </div>
         <div className="row">
@@ -59,9 +59,13 @@ export function BlockCard({
           <button type="button" className="btn btn-danger" onClick={onDelete}>Delete</button>
         </div>
       </div>
-      <textarea className="textarea" rows={block.kind === "audio" ? 4 : 6} value={text} onChange={(e) => setText(e.target.value)} placeholder={block.kind === "audio" ? "Transcript…" : "Type or paste notes…"} />
+      <textarea className="textarea" rows={block.kind === "text" ? 6 : 4} value={text} onChange={(e) => setText(e.target.value)} placeholder={block.kind === "audio" ? "Transcript…" : block.kind === "image" ? "OCR text…" : "Type or paste notes…"} />
       {block.kind === "audio" && block.audioPath && (
-        <audio controls preload="none" src={`/api/cases/${caseId}/audio/${block.audioPath}`} style={{ width: "100%", marginTop: 8 }} />
+        <audio controls preload="metadata" src={`/api/cases/${caseId}/audio/${block.audioPath}`} style={{ width: "100%", marginTop: 8 }} />
+      )}
+      {block.kind === "image" && block.imagePath && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/api/cases/${caseId}/images/${block.imagePath}`} alt={block.title} style={{ width: "100%", marginTop: 8, borderRadius: 8 }} />
       )}
     </div>
   );

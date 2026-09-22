@@ -6,6 +6,7 @@ import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
 import { OverflowMenu } from "@/components/OverflowMenu";
 import { useRecorder } from "@/components/useRecorder";
+import { RecorderWaves } from "@/components/RecorderWaves";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
 import type { TemplateDefinition } from "@/lib/templates/registry";
 
@@ -34,6 +35,7 @@ function rowStatus(approved: boolean, value: string | null | undefined): RowStat
 export function CaseClient({
   id,
   hospitalName,
+  imageEnabled,
   initialTitle,
   initialBlocks,
   initialStatus,
@@ -42,6 +44,7 @@ export function CaseClient({
 }: {
   id: string | null;
   hospitalName: string;
+  imageEnabled: boolean;
   initialTitle: string;
   initialBlocks: Block[];
   initialStatus: string;
@@ -60,6 +63,7 @@ export function CaseClient({
   const [status, setStatus] = useState(initialStatus);
   const [loading, setLoading] = useState(false);
   const [busyAudio, setBusyAudio] = useState(false);
+  const [busyImage, setBusyImage] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -70,6 +74,7 @@ export function CaseClient({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mic = useRecorder(postAudio);
   const uploadRef = useRef<HTMLInputElement | null>(null);
+  const imageRef = useRef<HTMLInputElement | null>(null);
   const txtRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -142,6 +147,24 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Transcription failed");
     } finally {
       setBusyAudio(false);
+    }
+  }
+
+  async function postImage(file: File) {
+    setError("");
+    setBusyImage(true);
+    try {
+      const cid = await ensureCase();
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await fetch(`/api/cases/${cid}/blocks/image`, { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Image OCR failed");
+      setBlocks((b) => [...b, json]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Image OCR failed");
+    } finally {
+      setBusyImage(false);
     }
   }
 
@@ -231,6 +254,15 @@ export function CaseClient({
     setSaved("Finalized. Ready to print.");
   }
 
+  async function removeCase() {
+    if (!caseId) return;
+    if (!window.confirm("Delete this case with all notes and the report? This cannot be undone.")) return;
+    setError("");
+    const res = await fetch(`/api/cases/${caseId}`, { method: "DELETE" });
+    if (!res.ok) return setError("Delete failed");
+    router.replace("/");
+  }
+
   function changeField(key: string, v: string | null) {
     setDraft((d) => ({ ...d, [key]: v }));
     setApprovals((a) => (a[key] ? { ...a, [key]: false } : a));
@@ -294,6 +326,7 @@ export function CaseClient({
     ...(report ? [{ label: "Approve all sections", action: approveAll }] : []),
     ...(report ? [{ label: "Print / PDF", action: () => window.print() }] : []),
     { label: "Import .txt", action: () => txtRef.current?.click() },
+    ...(caseId ? [{ label: "Delete case", danger: true, action: removeCase }] : []),
   ];
 
   useEffect(() => {
@@ -349,15 +382,44 @@ export function CaseClient({
           </div>
           <p className="notes-preview">{notePreview || "No notes yet — dictate, add, or upload."}</p>
           <div className="action-row">
-            <button type="button" className="btn btn-primary" onClick={mic.toggle} disabled={busyAudio}>
-              {mic.recording ? <><span className="rec-dot" />{mic.seconds}s</> : "🎙 Dictate"}
-            </button>
-            <button type="button" className="btn" onClick={addText}>+ Add note</button>
-            <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busyAudio}>↑ Upload</button>
+            {!mic.recording && !mic.stopped ? (
+              <>
+                <button type="button" className="btn btn-primary" onClick={mic.start} disabled={busyAudio}>
+                  🎙 Dictate
+                </button>
+                <button type="button" className="btn" onClick={addText}>+ Add note</button>
+                <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busyAudio}>↑ Upload</button>
+                {imageEnabled && <button type="button" className="btn" onClick={() => imageRef.current?.click()} disabled={busyImage}>🖼 Image</button>}
+              </>
+            ) : mic.stopped ? (
+              <>
+                <span className="muted">● Recorded ({mic.seconds}s)</span>
+                <button type="button" className="btn" onClick={mic.retry} disabled={busyAudio}>↺ Retry</button>
+                <button type="button" className="btn btn-primary" onClick={mic.submit} disabled={busyAudio}>✓ Submit</button>
+              </>
+            ) : mic.paused ? (
+              <>
+                <span className="muted">⏸ Paused ({mic.seconds}s)</span>
+                <button type="button" className="btn" onClick={mic.resume}>⏵ Resume</button>
+                <button type="button" className="btn btn-primary" onClick={mic.submit} disabled={busyAudio}>✓ Submit</button>
+              </>
+            ) : (
+              <>
+                <span className="rec-indicator">
+                  <span className="rec-dot" />
+                  <span className="rec-timer">{mic.seconds}s</span>
+                  <RecorderWaves levels={mic.levels} active={mic.recording && !mic.paused} />
+                </span>
+                <button type="button" className="btn" onClick={mic.pause}>⏸ Pause</button>
+                <button type="button" className="btn btn-primary" onClick={mic.stop}>⏹ Stop</button>
+              </>
+            )}
           </div>
           {busyAudio && <p className="muted" style={{ margin: "8px 0 0" }}>Transcribing with medical dictation…</p>}
+          {busyImage && <p className="muted" style={{ margin: "8px 0 0" }}>Reading image…</p>}
         </section>
         <input ref={uploadRef} type="file" accept=".mp3,.wav,.ogg,.webm" hidden onChange={(e) => e.target.files?.[0] && postAudio(e.target.files[0])} />
+        {imageEnabled && <input ref={imageRef} type="file" accept=".jpg,.jpeg,.png,.webp" hidden onChange={(e) => e.target.files?.[0] && postImage(e.target.files[0])} />}
         <input ref={txtRef} type="file" accept=".txt" hidden onChange={(e) => e.target.files?.[0] && importTxt(e.target.files[0])} />
 
         {error && <p className="banner banner-error">{error}</p>}

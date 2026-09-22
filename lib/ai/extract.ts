@@ -55,7 +55,7 @@ export async function improveField(
       { role: "system", content: SYSTEM_PROMPT },
       {
         role: "user",
-        content: `Template ${template.id} v${template.version}. Revise the discharge-report section "${field.label}" (key "${field.key}") using the clinician's feedback. Ground every fact in the notes or the current value; never invent labs, medicines, doses, dates, or names. Return ONLY a JSON object {"value": string|null} with the full revised section (null only if the section should be empty).\n\nNotes:\n${scratchpadText}\n\nCurrent value:\n${current ?? "(empty)"}\n\nClinician feedback:\n${feedback}`,
+        content: `Template ${template.id} v${template.version}. Revise only the discharge-report section "${field.label}" (key "${field.key}") to satisfy the clinician's feedback. Change only what the feedback requires and keep all other accurate content from the current value. Ground every fact in the notes or the current value; never invent labs, medicines, doses, dates, or names, and never replace a drug or term with a similar-sounding one. Return only a JSON object {"value": string|null} with the full revised section, or {"value": null} only if the section should be empty.\n\nNotes:\n${scratchpadText}\n\nCurrent value:\n${current ?? "(empty)"}\n\nClinician feedback:\n${feedback}`,
       },
     ],
     response_format: { type: "json_object" },

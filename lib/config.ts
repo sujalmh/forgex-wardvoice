@@ -39,6 +39,21 @@ export const config = {
   get sttBaseUrl() {
     return process.env.STT_BASE_URL || undefined;
   },
+  get imageOcrProvider() {
+    return optional("IMAGE_OCR_PROVIDER", "");
+  },
+  get imageOcrModel() {
+    return optional("IMAGE_OCR_MODEL", "");
+  },
+  get imageOcrApiKey() {
+    return process.env.IMAGE_OCR_API_KEY || "";
+  },
+  get imageOcrBaseUrl() {
+    return process.env.IMAGE_OCR_BASE_URL || undefined;
+  },
+  get gcsBucket() {
+    return process.env.GCS_BUCKET || "";
+  },
   get uploadDir() {
     return optional("UPLOAD_DIR", "./uploads");
   },
