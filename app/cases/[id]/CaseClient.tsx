@@ -1,20 +1,22 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BlockCard, type Block } from "@/components/BlockCard";
+import type { Block } from "@/components/BlockCard";
+import { NotesPanel } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
-import { OverflowMenu } from "@/components/OverflowMenu";
 import { useRecorder } from "@/components/useRecorder";
+import { timeAgo } from "@/components/CasesClient";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
 import type { TemplateDefinition } from "@/lib/templates/registry";
 
 type ReportRow = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; createdAt: string };
+type SecFilter = "all" | "needs" | "todo" | "approved";
 
-const STATUS_TEXT: Record<string, { text: string; cls: string }> = {
-  draft: { text: "Draft", cls: "m-status-idle" },
-  ready: { text: "Ready to finalize", cls: "m-status-ok" },
-  finalized: { text: "Finalized", cls: "m-status-ok" },
+const CASE_STATUS: Record<string, { text: string; cls: string }> = {
+  draft: { text: "Draft", cls: "pill-draft" },
+  ready: { text: "Ready to finalize", cls: "pill-ready" },
+  finalized: { text: "Finalized", cls: "pill-finalized" },
 };
 
 function shortLabel(label: string): string {
@@ -23,7 +25,7 @@ function shortLabel(label: string): string {
 
 function previewOf(value: string | null | undefined): string {
   const t = (value ?? "").trim().replace(/\s+/g, " ");
-  return t ? (t.length > 70 ? t.slice(0, 70) + "…" : t) : "Not completed";
+  return t ? (t.length > 80 ? t.slice(0, 80) + "…" : t) : "Not completed";
 }
 
 function rowStatus(approved: boolean, value: string | null | undefined): RowStatus {
@@ -52,6 +54,9 @@ export function CaseClient({
   const [caseId, setCaseId] = useState(id);
   const creating = useRef<Promise<string> | null>(null);
   const [title, setTitle] = useState(initialTitle);
+  const [titleBase, setTitleBase] = useState(initialTitle);
+  const [savingTitle, setSavingTitle] = useState(false);
+  const titleDirty = title !== titleBase;
   const [blocks, setBlocks] = useState(initialBlocks);
   const [report, setReport] = useState<ReportRow | null>(initialReport);
   const [draft, setDraft] = useState(initialReport?.data ?? {});
@@ -59,33 +64,36 @@ export function CaseClient({
   const [improveKey, setImproveKey] = useState<string | null>(null);
   const [status, setStatus] = useState(initialStatus);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [busyAudio, setBusyAudio] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
+  const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.createdAt : null);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [secFilter, setSecFilter] = useState<SecFilter>("all");
   const mic = useRecorder(postAudio);
-  const uploadRef = useRef<HTMLInputElement | null>(null);
-  const txtRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (!caseId) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      fetch(`/api/cases/${caseId}`, {
+  async function saveTitle() {
+    if (!caseId || !titleDirty || savingTitle) return;
+    setSavingTitle(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/cases/${caseId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title }),
-      }).catch(() => {});
-    }, 800);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [title, caseId]);
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Could not save case name");
+      setTitleBase(title);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save case name");
+    } finally {
+      setSavingTitle(false);
+    }
+  }
 
   // No DB row exists until the first real input; creation is lazy and deduped.
   async function ensureCase(): Promise<string> {
@@ -121,7 +129,6 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Could not add note");
       setBlocks((b) => [...b, json]);
-      setNotesOpen(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add note");
     }
@@ -186,7 +193,6 @@ export function CaseClient({
     if (!caseId) return;
     setLoading(true);
     setError("");
-    setSaved("");
     try {
       const res = await fetch(`/api/cases/${caseId}/generate`, {
         method: "POST",
@@ -198,7 +204,8 @@ export function CaseClient({
       setReport(json);
       setDraft(json.data);
       setApprovals(json.approvals ?? {});
-      setSaved("Report generated. Review each section, then Save.");
+      setStatus("ready");
+      setSavedAt(json.createdAt);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Generate failed");
     } finally {
@@ -209,26 +216,66 @@ export function CaseClient({
   async function save() {
     if (!caseId) return;
     setError("");
-    setSaved("");
-    const res = await fetch(`/api/cases/${caseId}/reports`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ data: draft, approvals, templateId: template.id }),
-    });
-    const json = await res.json();
-    if (!res.ok) return setError(json.error || "Save failed");
-    setReport(json);
-    setSaved("Saved as a new version.");
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/cases/${caseId}/reports`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: draft, approvals, templateId: template.id }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Save failed");
+      setReport(json);
+      setSavedAt(json.createdAt);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function finalize() {
     if (!caseId) return;
     setError("");
-    const res = await fetch(`/api/cases/${caseId}/finalize`, { method: "POST" });
-    const json = await res.json();
-    if (!res.ok) return setError(json.error || "Finalize failed");
-    setStatus(json.status);
-    setSaved("Finalized. Ready to print.");
+    setFinalizing(true);
+    try {
+      const res = await fetch(`/api/cases/${caseId}/finalize`, { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Finalize failed");
+      setStatus(json.status);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Finalize failed");
+    } finally {
+      setFinalizing(false);
+    }
+  }
+
+  async function exportPdf() {
+    if (!caseId) return;
+    setError("");
+    setExporting(true);
+    try {
+      const res = await fetch(`/api/cases/${caseId}/export-pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: draft, templateId: template.id }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Export failed");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${title.trim() || "discharge-report"}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
   }
 
   function changeField(key: string, v: string | null) {
@@ -265,153 +312,256 @@ export function CaseClient({
     }
   }
 
-  const approvedCount = template.fields.filter((f) => approvals[f.key] === true).length;
+  const counts = { needs: 0, todo: 0, approved: 0 };
+  for (const f of template.fields) {
+    const s = rowStatus(approvals[f.key] === true, draft[f.key]);
+    counts[s]++;
+  }
+  const approvedCount = counts.approved;
   const completion = Math.round((approvedCount / template.fields.length) * 100);
   const dirty =
     report &&
     (JSON.stringify(draft) !== JSON.stringify(report.data) ||
       JSON.stringify(approvals) !== JSON.stringify(report.approvals ?? {}));
   const nextKey = template.fields.find((f) => approvals[f.key] !== true)?.key ?? null;
+  const nextField = nextKey ? template.fields.find((f) => f.key === nextKey)! : null;
   const openField = openKey ? template.fields.find((f) => f.key === openKey) ?? null : null;
   const openIndex = openField ? template.fields.indexOf(openField) : -1;
   const nextAfter = (key: string) => template.fields.find((f) => f.key !== key && approvals[f.key] !== true)?.key ?? null;
-  const st = STATUS_TEXT[status] ?? { text: status, cls: "m-status-idle" };
-  const firstNote = blocks.find((b) => b.text.trim());
-  const notePreview = (() => {
-    const t = (firstNote?.text ?? "").trim().replace(/\s+/g, " ");
-    return t.length > 100 ? t.slice(0, 100) + "…" : t;
-  })();
-  const visibleFields = showAll ? template.fields : template.fields.slice(0, 8);
+  const st = caseId ? CASE_STATUS[status] ?? { text: status, cls: "pill-draft" } : { text: "Unsaved draft", cls: "pill-draft" };
+  const hasText = blocks.some((b) => b.text.trim());
+  const finalized = status === "finalized";
+
+  const filteredFields = template.fields.filter((f) => {
+    if (secFilter === "all") return true;
+    return rowStatus(approvals[f.key] === true, draft[f.key]) === secFilter;
+  });
 
   function approveAndNext(key: string) {
     setApprovals((a) => ({ ...a, [key]: true }));
-    const n = nextAfter(key);
-    setOpenKey(n);
+    setOpenKey(nextAfter(key));
   }
-
-  const menuItems = [
-    ...(report ? [{ label: "Preview report", action: () => setPreviewOpen(true) }] : []),
-    ...(report ? [{ label: "Approve all sections", action: approveAll }] : []),
-    ...(report ? [{ label: "Print / PDF", action: () => window.print() }] : []),
-    { label: "Import .txt", action: () => txtRef.current?.click() },
-  ];
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      setMenuOpen(false);
       setOpenKey(null);
       setPreviewOpen(false);
-      setNotesOpen(false);
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
 
+  const secFilters: { key: SecFilter; label: string }[] = [
+    { key: "all", label: `All (${template.fields.length})` },
+    { key: "needs", label: `Needs review (${counts.needs})` },
+    { key: "todo", label: `Not reviewed (${counts.todo})` },
+    { key: "approved", label: `Reviewed (${counts.approved})` },
+  ];
+
   return (
-    <div className="m-wrap">
-      <div className="app-screen">
-        <header className="m-header">
-          <a href="/" className="m-back" aria-label="Back">‹</a>
-          <div className="m-head-main">
-            <div className="m-title">Discharge Report</div>
-            <div className="m-case-row">
-              <input className="m-case-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
-              <span className={`m-status ${st.cls}`}>{st.text}</span>
-            </div>
-          </div>
-          <button type="button" className="m-menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Menu">⋮</button>
-        </header>
-        {menuOpen && <OverflowMenu items={menuItems} onClose={() => setMenuOpen(false)} />}
-
-        {report && (
-          <>
-            <div className="m-progress-row">
-              <span>{approvedCount} of {template.fields.length} sections reviewed</span>
-              <strong>{completion}%</strong>
-            </div>
-            <div className="m-progress"><div style={{ width: `${completion}%` }} /></div>
-            {dirty && <p className="muted" style={{ margin: "0 0 12px" }}>Unsaved changes</p>}
-            {nextKey ? (
-              <button type="button" className="btn m-review-next" onClick={() => setOpenKey(nextKey)}>
-                Review next: {shortLabel(template.fields.find((f) => f.key === nextKey)!.label)}
-              </button>
-            ) : (
-              <p className="m-done-note">✓ All sections reviewed</p>
-            )}
-          </>
-        )}
-
-        <section className="notes-card">
-          <div className="notes-head">
-            <h3>Notes{blocks.length > 0 ? ` (${blocks.length})` : ""}</h3>
-            {blocks.length > 0 && <button type="button" className="link-btn" onClick={() => setNotesOpen(true)}>See all</button>}
-          </div>
-          <p className="notes-preview">{notePreview || "No notes yet — dictate, add, or upload."}</p>
-          <div className="action-row">
-            <button type="button" className="btn btn-primary" onClick={mic.toggle} disabled={busyAudio}>
-              {mic.recording ? <><span className="rec-dot" />{mic.seconds}s</> : "🎙 Dictate"}
-            </button>
-            <button type="button" className="btn" onClick={addText}>+ Add note</button>
-            <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busyAudio}>↑ Upload</button>
-          </div>
-          {busyAudio && <p className="muted" style={{ margin: "8px 0 0" }}>Transcribing with medical dictation…</p>}
-        </section>
-        <input ref={uploadRef} type="file" accept=".mp3,.wav,.ogg,.webm" hidden onChange={(e) => e.target.files?.[0] && postAudio(e.target.files[0])} />
-        <input ref={txtRef} type="file" accept=".txt" hidden onChange={(e) => e.target.files?.[0] && importTxt(e.target.files[0])} />
-
-        {error && <p className="banner banner-error">{error}</p>}
-        {mic.error && <p className="banner banner-error">{mic.error}</p>}
-        {saved && <p className="banner banner-ok">{saved}</p>}
-
-        {!report && (
-          <button type="button" className="btn btn-primary m-review-next" onClick={generate} disabled={loading || !blocks.some((b) => b.text.trim())}>
-            {loading ? "Generating…" : "Generate Report"}
-          </button>
-        )}
-
-        {report && (
-          <section>
-            <div className="sec-head">
-              <h2>Report Sections</h2>
-              <span className="muted">{template.fields.length} sections</span>
-            </div>
-            <div className="sec-list">
-              {visibleFields.map((f) => {
-                return (
-                  <SectionRow
-                    key={f.key}
-                    index={template.fields.indexOf(f)}
-                    title={shortLabel(f.label)}
-                    preview={previewOf(draft[f.key])}
-                    status={rowStatus(approvals[f.key] === true, draft[f.key])}
-                    onOpen={() => setOpenKey(f.key)}
-                  />
-                );
-              })}
-            </div>
-            {template.fields.length > 8 && (
-              <button type="button" className="sec-more" onClick={() => setShowAll((v) => !v)}>
-                {showAll ? "Show fewer sections ↑" : `Show more sections (${template.fields.length - 8} more) ↓`}
+    <div>
+      <div className="screen-only">
+        <div className="review-bar">
+          <div className="review-bar-inner">
+            <a href="/" className="back-link" aria-label="Back to all cases">‹ Cases</a>
+            <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
+            {caseId && titleDirty && (
+              <button type="button" className="btn btn-sm" onClick={saveTitle} disabled={savingTitle}>
+                {savingTitle ? "Saving…" : "Save"}
               </button>
             )}
-          </section>
-        )}
-      </div>
-
-      {notesOpen && (
-        <div className="sheet-backdrop" onClick={() => setNotesOpen(false)}>
-          <div className="sheet wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="All notes">
-            <div className="sheet-head">
-              <div className="sheet-title">Notes ({blocks.length})</div>
-              <button type="button" className="btn" onClick={() => setNotesOpen(false)} aria-label="Close">✕</button>
+            <span className={`pill ${st.cls}`}>
+              <span className="dot" style={{ background: "currentColor" }} aria-hidden="true" />
+              {st.text}
+            </span>
+            {caseId && <span className="case-id">ID {caseId.slice(-6)}</span>}
+            <span className={`save-state${dirty ? " dirty" : ""}`}>
+              {saving ? (
+                <><span className="spin" aria-hidden="true" /> Saving…</>
+              ) : dirty ? (
+                <><span className="dot" style={{ background: "var(--amber-dot)" }} aria-hidden="true" /> Unsaved changes</>
+              ) : savedAt ? (
+                <span className="hide-sm">Saved {timeAgo(savedAt)}</span>
+              ) : null}
+            </span>
+            <div className="review-actions">
+              {report && (
+                <>
+                  <button type="button" className="btn btn-sm hide-sm" onClick={() => setPreviewOpen(true)}>Preview</button>
+                  <button type="button" className="btn btn-sm" onClick={exportPdf} disabled={exporting}>
+                    {exporting ? "Exporting…" : "Export PDF"}
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={save} disabled={saving}>
+                    {saving ? "Saving…" : "Save version"}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={finalize}
+                disabled={!report || finalized || finalizing}
+                title={!report ? "Generate the report first" : finalized ? "Already finalized" : "Lock this report as final"}
+              >
+                {finalized ? "✓ Finalized" : finalizing ? "Finalizing…" : "✓ Finalize"}
+              </button>
             </div>
-            {blocks.map((b, i) => (
-              <BlockCard key={b.id} caseId={caseId ?? ""} block={b} first={i === 0} last={i === blocks.length - 1} onMove={(d) => moveBlock(i, d)} onDelete={() => removeBlock(b.id)} />
-            ))}
           </div>
         </div>
-      )}
+
+        <div className="container-wide">
+          {error && <p className="banner banner-error" role="alert">{error}</p>}
+          {mic.error && <p className="banner banner-error" role="alert">{mic.error}</p>}
+
+          <div className="review-grid">
+            <div className="review-top">
+              {report ? (
+                <section className="panel" aria-label="Review progress">
+                  <div className="panel-body">
+                    <div className="progress-meta">
+                      <span className="eyebrow">Review progress</span>
+                      <strong>{approvedCount} of {template.fields.length} reviewed · {completion}%</strong>
+                    </div>
+                    <div className="review-progress">
+                      <div className={`progress${completion === 100 ? " done" : ""}`} role="progressbar" aria-valuenow={completion} aria-valuemin={0} aria-valuemax={100} aria-label="Sections reviewed">
+                        <div style={{ width: `${completion}%` }} />
+                      </div>
+                    </div>
+                    <div className="status-counts">
+                      <span><span className="dot" style={{ background: "var(--amber-dot)" }} aria-hidden="true" />{counts.needs} need review</span>
+                      <span><span className="dot" style={{ background: "var(--faint)" }} aria-hidden="true" />{counts.todo} not reviewed</span>
+                      <span><span className="dot" style={{ background: "var(--green-dot)" }} aria-hidden="true" />{counts.approved} reviewed</span>
+                    </div>
+                  </div>
+                </section>
+              ) : null}
+
+              <div className={`next-action${finalized || (!report ? false : !nextKey && !dirty) ? " done" : ""}`}>
+                {finalized ? (
+                  <>
+                    <p><strong>Finalized.</strong> This report is locked and ready — export the PDF for the record.</p>
+                    <button type="button" className="btn btn-sm" onClick={exportPdf} disabled={exporting}>
+                      {exporting ? "Exporting…" : "Export PDF"}
+                    </button>
+                  </>
+                ) : !report ? (
+                  blocks.length === 0 ? (
+                    <>
+                      <p><strong>No notes yet.</strong> Add the first note to create this case, then generate the report.</p>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={addText}>+ Add note</button>
+                    </>
+                  ) : !hasText ? (
+                    <>
+                      <p><strong>Notes need content.</strong> Write, dictate or upload at least one note with text to enable Generate.</p>
+                      <button type="button" className="btn btn-sm" onClick={mic.toggle} disabled={busyAudio}>
+                        {mic.recording ? "Stop dictation" : "Dictate a note"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p><strong>{blocks.length} note{blocks.length === 1 ? "" : "s"} ready.</strong> Generate the discharge report to begin section review.</p>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={generate} disabled={loading || !caseId}>
+                        {loading ? <><span className="spin" aria-hidden="true" /> Generating…</> : "Generate report"}
+                      </button>
+                    </>
+                  )
+                ) : nextField ? (
+                  <>
+                    <p><strong>Next:</strong> review {shortLabel(nextField.label)} ({template.fields.indexOf(nextField) + 1} of {template.fields.length}).</p>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => setOpenKey(nextField.key)}>
+                      Review next ›
+                    </button>
+                  </>
+                ) : dirty ? (
+                  <>
+                    <p><strong>All sections reviewed.</strong> Save this version to keep the latest edits.</p>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={saving}>
+                      {saving ? "Saving…" : "Save version"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p><strong>All reviewed and saved.</strong> Finalize the report when ready — this locks it for print.</p>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={finalize} disabled={finalizing}>
+                      {finalizing ? "Finalizing…" : "✓ Finalize report"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <aside className="review-side" aria-label="Notes column">
+              <NotesPanel
+                blocks={blocks}
+                caseId={caseId}
+                busyAudio={busyAudio}
+                dictating={mic.recording}
+                dictateSeconds={mic.seconds}
+                onDictate={mic.toggle}
+                onAdd={addText}
+                onUploadFile={postAudio}
+                onImportTxt={importTxt}
+                onDelete={removeBlock}
+                onMove={moveBlock}
+              />
+            </aside>
+
+            <section className="panel review-sections" aria-label="Report sections">
+              <div className="panel-head">
+                <h2>Report sections{report ? ` · ${template.fields.length}` : ""}</h2>
+                {report && nextKey !== null && (
+                  <button type="button" className="link-btn" style={{ marginLeft: "auto" }} onClick={approveAll}>
+                    Mark all reviewed
+                  </button>
+                )}
+              </div>
+                <div className="panel-body">
+                  {!report ? (
+                    <p className="muted" style={{ margin: 0 }}>
+                      {loading
+                        ? `Extracting ${template.fields.length} sections — this can take a minute.`
+                        : `No report generated yet. ${template.fields.length} sections will appear here after generation.`}
+                    </p>
+                  ) : (
+                  <>
+                    <div className="seg" role="group" aria-label="Filter sections by review status" style={{ marginBottom: 10 }}>
+                      {secFilters.map((f) => (
+                        <button key={f.key} type="button" aria-pressed={secFilter === f.key} onClick={() => setSecFilter(f.key)}>
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                    {filteredFields.length === 0 ? (
+                      <div className="notes-empty">
+                        {secFilter === "approved"
+                          ? "No reviewed sections yet — open a section to review it."
+                          : secFilter === "needs"
+                            ? "Nothing needs review. Every completed section is reviewed."
+                            : "No unreviewed sections — everything has been started or reviewed."}
+                      </div>
+                    ) : (
+                      <ul className="sec-list">
+                        {filteredFields.map((f) => (
+                          <li key={f.key}>
+                            <SectionRow
+                              index={template.fields.indexOf(f)}
+                              title={shortLabel(f.label)}
+                              preview={previewOf(draft[f.key])}
+                              status={rowStatus(approvals[f.key] === true, draft[f.key])}
+                              onOpen={() => setOpenKey(f.key)}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
 
       {openField && (
         <SectionSheet
@@ -436,8 +586,11 @@ export function CaseClient({
             <div className="sheet-head">
               <div className="sheet-title">Final report preview</div>
               <div className="row">
-                <button type="button" className="btn" onClick={() => setPreviewOpen(false)}>Close</button>
-                <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print / PDF</button>
+                <button type="button" className="btn btn-sm" onClick={() => setPreviewOpen(false)}>Close</button>
+                <button type="button" className="btn btn-sm" onClick={() => window.print()}>Print</button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={exportPdf} disabled={exporting}>
+                  {exporting ? "Exporting…" : "Download PDF"}
+                </button>
               </div>
             </div>
             <ReportPrint template={template} data={draft} hospitalName={hospitalName} />
@@ -448,17 +601,6 @@ export function CaseClient({
       {report && (
         <div className="print-only">
           <ReportPrint template={template} data={draft} hospitalName={hospitalName} />
-        </div>
-      )}
-
-      {report && (
-        <div className="m-bottombar">
-          <div className="m-bottombar-inner">
-            <button type="button" className="btn" onClick={save}>🗎 Save version</button>
-            <button type="button" className="btn btn-primary" onClick={finalize} disabled={status === "finalized"}>
-              ✓ {status === "finalized" ? "Finalized" : "Finalize Report"}
-            </button>
-          </div>
         </div>
       )}
     </div>

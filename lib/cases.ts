@@ -4,6 +4,22 @@ export function listCases() {
   return prisma.case.findMany({ orderBy: { updatedAt: "desc" }, take: 50 });
 }
 
+// Summary for the case-management list: note counts + latest report for progress.
+export function listCaseSummaries() {
+  return prisma.case.findMany({
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+    include: {
+      blocks: { select: { kind: true } },
+      reports: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { templateId: true, approvals: true, createdAt: true },
+      },
+    },
+  });
+}
+
 export function createCase(title?: string) {
   return prisma.case.create({ data: { title: title || "Untitled case" } });
 }

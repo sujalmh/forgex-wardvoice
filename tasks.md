@@ -47,12 +47,31 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 - [x] Final verify: full loop new case -> scratchpad -> generate -> edit -> save -> finalize -> PDF + `tsc` + `build` clean (verified live end-to-end 14-Sep: case created, saved, generated 14/17, re-saved, latest ok, finalized, page 200, `tsc`/`build`/`prisma validate` clean. Voice live-test pending `GOOGLE_CREDENTIALS_JSON`; without creds STT fails fast with clean 500, no crash.)
 - [ ] Do not add: OCR, redact, bookmarking, auth roles, tests, S3, queues, i18n
 
+## P6 - Clinical UI Redesign + PDF Export
+- [x] Two-page IA kept separate: Cases (triage list) vs Case Review (section workflow). No merged page.
+- [x] Cases page: search (name/ID), status filter with counts incl. "Needs attention", 4 sorts, per-case note/voice counts, review progress bar (x/y · %), relative updated time, empty + no-match states. Data via `listCaseSummaries()` + `progressOf()` in lib (no schema change).
+- [x] Case Review page: sticky identity bar (title, status, save-state, Preview/Export PDF/Save/Finalize), review-progress panel with status counts, single contextual next-action card, filterable section list, sticky independently-scrolling notes rail.
+- [x] Notes designed for 1..20+: count, Text/Voice filter with counts, oldest/newest sort, compact expandable rows (badge, title, time, char count, preview), inline edit + audio playback, Dictate/+Note/Upload/Import .txt. Mobile notes list capped (340px, internal scroll) so sections are not pushed down.
+- [x] Mobile order follows the workflow: identity -> progress -> next action -> notes -> sections (CSS grid-areas; desktop keeps notes as side column).
+- [x] Status system: Not reviewed (gray) / Needs review (amber, bold + left border) / Reviewed (green, receded) / Finalized. Dot + text, never color alone. Vocabulary unified on "reviewed" (was "approve") across rows, sheet, and panel.
+- [x] Design system in `globals.css`: neutral bg, white surfaces, one teal accent, semantic status colors, 6-8px radii, borders over shadows, standard font weights. Navy topbar removed.
+- [x] Removed autosave from note + case-title inputs -> explicit Save buttons with dirty state ("Unsaved changes"), saving state, and failure state. Section edits still commit via Save version.
+- [x] Fixed horizontal overflow on all pages: single-column grids holding nowrap text needed `minmax(0,1fr)` + `.panel{min-width:0}` (sections/status/actions were pushed off-screen on mobile).
+- [x] Removed redundant chrome text: topbar hospital tagline and template chip.
+- [x] STT fix: Chrome records stereo Opus (header declares 2 channels) but Google defaulted `audio_channel_count` to 1 -> INVALID_ARGUMENT. Now reads channels from OpusHead/WAV header and sends `audioChannelCount`. Reproduced the exact prod error, then verified fix on stereo webm/ogg, mono webm, and wav.
+- [x] PDF export (real file download, not browser print): `POST /api/cases/:id/export-pdf` -> `lib/pdf/document.ts` (pdfkit, schema-driven so new templates need no PDF change). Template resolved from the stored report, not the client. Guards: 404 unknown case, 400 all-empty.
+- [x] `serverExternalPackages: ["pdfkit"]` so AFM font metrics survive serverless bundling; validated on a real `next build` + `next start` before deploying.
+- [x] Verify: `npx tsc --noEmit` + `npm run build` + `npx prisma validate` clean. 15 headless-Chrome screenshots across cases/review/sheet/note/empty states, desktop + 390px mobile: zero console errors, zero exceptions, body scrollWidth == viewport on every page.
+- [x] Interaction-verified: note edit does NOT persist on reload without Save; Save note persists across reload; case title requires explicit Save. All probes cleaned up afterwards.
+- [x] Deployed to prod (`vercel deploy --prod`), new UI + export route live on https://discharge-report-ai.vercel.app
+
 ## Deploy (Vercel)
 - [x] Link project via Vercel CLI (`vercel link`), deploy `vercel deploy --prod` -> https://discharge-report-ai.vercel.app
 - [x] Copy local `.env` to Vercel (Production + Development, 7 vars). Preview envs skipped: CLI requires a connected Git repo, this project has none.
 - [x] Point `DATABASE_URL` to cloud Postgres (Supabase pooler `:6543?pgbouncer=true` on Vercel production, sensitive; direct/session pooler for `migrate deploy`), redeploy, run `prisma migrate deploy`.
 - [x] Attach R2 to Vercel prod (16-Sep, verified live): reused real-estate R2 creds from GCP Secret Manager (`S3_ENDPOINT_URL/S3_ACCESS_KEY/S3_SECRET_KEY`), same `real-estate-rent-app` bucket (token can't create buckets) isolated via `discharge-audio/` prefix in `lib/storage.ts`; set `STORAGE_PROVIDER=r2` + `R2_*` prod envs, redeployed, live-tested upload (201, STT ok) + playback (200, 234858 bytes) + prefix isolation, test artifacts cleaned (one empty `R2 verify` case row left in prod DB - no case-delete API in MVP).
 - [x] Prod E2E verified live: case created, generated 12/17 via Go/mimo-v2.5, finalized. (Fixed along the way: stdin-piped `vercel env add` stored trailing `\r\n` in values -> Go rejected model; re-set all vars via `--value` + `--sensitive`.)
+- [x] Demo case finished (21-Sep): `cmuasellg0000la043tl2ahhu` -> titled, note renamed, 4 missing sections filled via the app's own grounded `improve` endpoint (never invents: lab data honestly returned "Not documented in source notes"), 15/15 reviewed, finalized. PDF export verified live: 200, `application/pdf`, 2 pages, all 15 sections.
 
 ## Future (do not build now)
 - Image/OCR input, multi-file provenance, diarization, multilingual

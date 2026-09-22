@@ -34,11 +34,33 @@ function wavSampleRate(audio: Buffer): number | undefined {
 
 const OPUS_RATES = new Set([8000, 12000, 16000, 24000, 48000]);
 
+function opusHeadOffset(audio: Buffer): number {
+  const at = audio.subarray(0, 4096).indexOf(Buffer.from("OpusHead"));
+  return at >= 0 && audio.length > at + 16 ? at : -1;
+}
+
 function oggOpusSampleRate(audio: Buffer): number | undefined {
-  const at = audio.subarray(0, 1024).indexOf(Buffer.from("OpusHead"));
-  if (at < 0 || audio.length < at + 16) return undefined;
+  const at = opusHeadOffset(audio);
+  if (at < 0) return undefined;
   const rate = audio.readUInt32LE(at + 12);
   return OPUS_RATES.has(rate) ? rate : undefined;
+}
+
+// Chrome records stereo Opus (header declares 2 channels) but Google defaults
+// the channel count to 1, rejecting the file unless the count matches.
+function opusChannelCount(audio: Buffer): number | undefined {
+  const at = opusHeadOffset(audio);
+  if (at < 0) return undefined;
+  const channels = audio[at + 9];
+  return channels >= 1 && channels <= 8 ? channels : undefined;
+}
+
+function wavChannelCount(audio: Buffer): number | undefined {
+  if (audio.length > 28 && audio.toString("ascii", 0, 4) === "RIFF" && audio.toString("ascii", 8, 12) === "WAVE") {
+    const channels = audio.readUInt16LE(22);
+    return channels >= 1 && channels <= 8 ? channels : undefined;
+  }
+  return undefined;
 }
 
 function googleClient(): SpeechClient {
@@ -194,6 +216,12 @@ async function recognizeOnce(client: SpeechClient, audio: Buffer, mimeType: stri
   // read the true rate from WAV/Opus headers instead.
   const sampleRateHertz =
     config.sttSampleRate ?? (encoding === "LINEAR16" ? wavSampleRate(audio) : encoding === "OGG_OPUS" ? oggOpusSampleRate(audio) : undefined);
+  const audioChannelCount =
+    encoding === "LINEAR16"
+      ? wavChannelCount(audio)
+      : encoding === "WEBM_OPUS" || encoding === "OGG_OPUS"
+        ? opusChannelCount(audio)
+        : undefined;
   const [op] = (await client.longRunningRecognize({
     audio: { content: audio.toString("base64") },
     config: {
@@ -201,6 +229,7 @@ async function recognizeOnce(client: SpeechClient, audio: Buffer, mimeType: stri
       languageCode: config.sttLanguage,
       model: config.sttModel,
       ...(sampleRateHertz ? { sampleRateHertz } : {}),
+      ...(audioChannelCount ? { audioChannelCount } : {}),
     },
   })) as unknown as [LrOp];
   const [res] = await op.promise();

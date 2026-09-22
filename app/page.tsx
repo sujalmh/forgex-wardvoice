@@ -1,34 +1,34 @@
-import Link from "next/link";
-import { listCases } from "@/lib/cases";
+import { listCaseSummaries } from "@/lib/cases";
+import { progressOf } from "@/lib/reports";
+import { CasesClient, type CaseSummary } from "@/components/CasesClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const cases = await listCases();
+  const rows = await listCaseSummaries();
+  const cases: CaseSummary[] = rows.map((c) => {
+    const latest = c.reports[0] ?? null;
+    const p = latest ? progressOf(latest.approvals, latest.templateId) : { reviewed: 0, total: 0, pct: 0 };
+    const audioCount = c.blocks.filter((b) => b.kind === "audio").length;
+    return {
+      id: c.id,
+      title: c.title,
+      status: c.status,
+      updatedAt: c.updatedAt.toISOString(),
+      notesCount: c.blocks.length,
+      audioCount,
+      textCount: c.blocks.length - audioCount,
+      hasReport: latest !== null,
+      reviewed: p.reviewed,
+      total: p.total,
+      pct: p.pct,
+      needsAttention: c.status !== "finalized" && (!latest || p.pct < 100),
+    };
+  });
 
   return (
-    <div>
-      <div className="spread">
-        <h1 style={{ margin: 0 }}>Cases</h1>
-        <Link className="btn btn-primary" href="/cases/new">+ New case</Link>
-      </div>
-      {cases.length === 0 ? (
-        <div className="card">
-          <p style={{ margin: 0 }}>No cases yet. Create one, dictate or type the clinical notes into the scratchpad, then generate the discharge report.</p>
-        </div>
-      ) : (
-        <ul className="case-list">
-          {cases.map((c) => (
-            <li key={c.id} className="case-item">
-              <div>
-                <Link href={`/cases/${c.id}`}>{c.title}</Link>
-                <div className="muted">Updated {c.updatedAt.toLocaleString()}</div>
-              </div>
-              <span className={`pill pill-${c.status}`}>{c.status}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="container">
+      <CasesClient cases={cases} />
     </div>
   );
 }

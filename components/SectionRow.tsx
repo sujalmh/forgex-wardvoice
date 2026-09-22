@@ -2,10 +2,10 @@
 
 export type RowStatus = "approved" | "needs" | "todo";
 
-const META: Record<RowStatus, { icon: string; text: string }> = {
-  approved: { icon: "✓", text: "Approved" },
-  needs: { icon: "!", text: "Needs review" },
-  todo: { icon: "○", text: "Not reviewed" },
+const META: Record<RowStatus, { text: string; cls: string }> = {
+  approved: { text: "Reviewed", cls: "st-approved" },
+  needs: { text: "Needs review", cls: "st-needs" },
+  todo: { text: "Not reviewed", cls: "st-todo" },
 };
 
 export function SectionRow({
@@ -22,18 +22,19 @@ export function SectionRow({
   onOpen: () => void;
 }) {
   const m = META[status];
+  const rowCls = status === "approved" ? "status-approved" : status === "needs" ? "status-needs" : "status-todo";
   return (
-    <button type="button" className={`sec-row sec-${status}`} onClick={onOpen}>
-      <span className="sec-num">{index + 1}</span>
+    <button type="button" className={`sec-row ${rowCls}`} onClick={onOpen} aria-label={`${title} — ${m.text}`}>
+      <span className="sec-num" aria-hidden="true">{index + 1}</span>
       <span className="sec-main">
         <span className="sec-title">{title}</span>
         <span className="sec-preview">{preview}</span>
       </span>
-      <span className={`sec-status st-${status}`}>
-        <span className="st-ic">{m.icon}</span>
+      <span className={`sec-status ${m.cls}`}>
+        <span className="dot" aria-hidden="true" />
         {m.text}
       </span>
-      <span className="sec-chev">›</span>
+      <span className="sec-chev" aria-hidden="true">›</span>
     </button>
   );
 }

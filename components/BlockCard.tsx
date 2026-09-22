@@ -1,7 +1,16 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { timeAgo } from "@/components/CasesClient";
 
-export type Block = { id: string; kind: string; title: string; text: string; audioPath: string | null; position: number };
+export type Block = {
+  id: string;
+  kind: string;
+  title: string;
+  text: string;
+  audioPath: string | null;
+  position: number;
+  createdAt?: string;
+};
 
 export function BlockCard({
   caseId,
@@ -20,49 +29,62 @@ export function BlockCard({
 }) {
   const [title, setTitle] = useState(block.title);
   const [text, setText] = useState(block.text);
-  const [state, setState] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [base, setBase] = useState({ title: block.title, text: block.text });
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const dirty = title !== base.title || text !== base.text;
 
-  useEffect(() => {
-    if (title === block.title && text === block.text) return;
-    if (timer.current) clearTimeout(timer.current);
-    setState("Saving…");
-    timer.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/blocks/${block.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title, text }),
-        });
-        setState(res.ok ? "" : "Save failed");
-      } catch {
-        setState("Save failed");
-      }
-    }, 800);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, text]);
+  async function save() {
+    if (!dirty || saving) return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      const res = await fetch(`/api/blocks/${block.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, text }),
+      });
+      if (!res.ok) throw new Error();
+      setBase({ title, text });
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <div className="card" style={{ marginBottom: 12 }}>
+    <div>
       <div className="spread" style={{ marginBottom: 8 }}>
-        <div className="row">
-          <span className="pill pill-draft">{block.kind === "audio" ? "🎙 audio" : "📝 text"}</span>
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: 260 }} aria-label="Block title" />
-        </div>
-        <div className="row">
-          <span className="muted">{state}</span>
-          <button type="button" className="btn" onClick={() => onMove(-1)} disabled={first} aria-label="Move up">↑</button>
-          <button type="button" className="btn" onClick={() => onMove(1)} disabled={last} aria-label="Move down">↓</button>
-          <button type="button" className="btn btn-danger" onClick={onDelete}>Delete</button>
+        <span className="muted">
+          {block.kind === "audio" ? "Voice note" : "Text note"}
+          {block.createdAt ? ` · ${timeAgo(block.createdAt)}` : ""}
+          {dirty ? " · Unsaved changes" : ""}
+          {failed ? " · Save failed" : ""}
+        </span>
+        <div className="note-editor-tools">
+          <button type="button" className="btn btn-sm" onClick={() => onMove(-1)} disabled={first} aria-label="Move note earlier">↑</button>
+          <button type="button" className="btn btn-sm" onClick={() => onMove(1)} disabled={last} aria-label="Move note later">↓</button>
+          <button type="button" className="btn btn-sm btn-danger" onClick={onDelete}>Delete</button>
         </div>
       </div>
-      <textarea className="textarea" rows={block.kind === "audio" ? 4 : 6} value={text} onChange={(e) => setText(e.target.value)} placeholder={block.kind === "audio" ? "Transcript…" : "Type or paste notes…"} />
+      <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Note title" />
+      <textarea
+        className="textarea"
+        rows={6}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={block.kind === "audio" ? "Transcript…" : "Type or paste notes…"}
+        aria-label="Note text"
+      />
       {block.kind === "audio" && block.audioPath && (
-        <audio controls preload="none" src={`/api/cases/${caseId}/audio/${block.audioPath}`} style={{ width: "100%", marginTop: 8 }} />
+        <audio controls preload="none" src={`/api/cases/${caseId}/audio/${block.audioPath}`} />
       )}
+      <div className="note-editor-tools">
+        <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || saving}>
+          {saving ? "Saving…" : "Save note"}
+        </button>
+      </div>
     </div>
   );
 }

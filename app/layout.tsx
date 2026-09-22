@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Discharge Report AI" };
+export const metadata: Metadata = { title: "Discharge Reports" };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -10,11 +10,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="topbar">
           <div className="topbar-inner">
-            <a className="brand" href="/">Discharge Report AI</a>
-            <span className="brand-sub">MVP · human-approved drafts only</span>
+            <a className="brand" href="/">
+              <span className="brand-mark" aria-hidden="true">+</span>
+              Discharge Reports
+            </a>
+            <nav aria-label="Primary">
+              <a href="/">Cases</a>
+            </nav>
           </div>
         </header>
-        <main className="container">{children}</main>
+        <main>{children}</main>
       </body>
     </html>
   );

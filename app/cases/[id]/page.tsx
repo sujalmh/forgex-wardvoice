@@ -17,7 +17,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       id={c.id}
       hospitalName={config.hospitalName}
       initialTitle={c.title}
-      initialBlocks={c.blocks.map((b) => ({ id: b.id, kind: b.kind, title: b.title, text: b.text, audioPath: b.audioPath, position: b.position }))}
+      initialBlocks={c.blocks.map((b) => ({ id: b.id, kind: b.kind, title: b.title, text: b.text, audioPath: b.audioPath, position: b.position, createdAt: b.createdAt.toISOString() }))}
       initialStatus={c.status}
       initialReport={latest ? { id: latest.id, data: latest.data as Record<string, string | null>, approvals: (latest.approvals ?? {}) as Record<string, boolean>, createdAt: latest.createdAt.toISOString() } : null}
       template={template}

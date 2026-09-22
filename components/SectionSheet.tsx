@@ -65,7 +65,7 @@ export function SectionSheet({
           placeholder="Not completed — add details or describe the fix below."
         />
         <div className="fb-block">
-          <div className="label-title">Feedback for AI</div>
+          <div className="eyebrow" style={{ marginBottom: 6 }}>Feedback for AI</div>
           <textarea
             className="textarea"
             rows={3}
@@ -75,26 +75,26 @@ export function SectionSheet({
           />
           <div className="row" style={{ marginTop: 8 }}>
             <button type="button" className="btn" onClick={mic.toggle} disabled={transcribing}>
-              {mic.recording ? <><span className="rec-dot" />Stop ({mic.seconds}s)</> : "🎙 Dictate feedback"}
+              {mic.recording ? <><span className="rec-dot" />Stop ({mic.seconds}s)</> : "Dictate feedback"}
             </button>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn"
               onClick={() => onImprove(feedback)}
               disabled={busy || !feedback.trim()}
             >
-              {busy ? "Improving…" : "Improve"}
+              {busy ? <><span className="spin" aria-hidden="true" /> Improving…</> : "Improve"}
             </button>
           </div>
           {transcribing && <p className="muted" style={{ margin: "6px 0 0" }}>Transcribing feedback…</p>}
           {(speechError || mic.error) && <p className="banner banner-error">{speechError || mic.error}</p>}
         </div>
         <div className="sheet-actions">
-          <button type="button" className={approved ? "btn" : "btn btn-primary"} onClick={onToggle}>
-            {approved ? "Unapprove" : "Approve"}
+          <button type="button" className="btn" onClick={onToggle}>
+            {approved ? "Undo review" : "Mark reviewed"}
           </button>
           <button type="button" className="btn btn-primary" onClick={onApproveNext}>
-            {hasNext ? "Approve & Next" : "Approve & Done"}
+            {hasNext ? "Mark reviewed & next" : "Mark reviewed & done"}
           </button>
         </div>
       </div>
