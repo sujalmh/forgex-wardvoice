@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function NewCasePage() {
   return (
     <CaseClient
+      key="new"
       id={null}
       hospitalName={config.hospitalName}
       imageEnabled={imageOcrEnabled()}

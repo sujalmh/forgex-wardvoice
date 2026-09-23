@@ -21,7 +21,10 @@ export function useRecorder(onFile: (f: File) => void) {
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const cbRef = useRef(onFile);
-  cbRef.current = onFile;
+  const lastLevelsAt = useRef(0);
+  useEffect(() => {
+    cbRef.current = onFile;
+  }, [onFile]);
 
   function stopTick() {
     if (tickRef.current) clearInterval(tickRef.current);
@@ -73,20 +76,26 @@ export function useRecorder(onFile: (f: File) => void) {
         const an = analyserRef.current;
         if (!an) return;
         an.getByteFrequencyData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) sum += data[i];
-        const avg = sum / data.length / 255;
-        setLevel(avg);
-        const next: number[] = [];
-        for (let i = 0; i < barCount; i++) {
-          let s = 0;
-          const start = i * binsPerBar;
-          const end = Math.min(start + binsPerBar, data.length);
-          for (let j = start; j < end; j++) s += data[j];
-          const a = s / (end - start) / 255;
-          next.push(Math.pow(a, 0.85));
+        // Throttle level state to ~10fps; RAF alone would re-render the whole
+        // case page 60x/sec while recording.
+        const now = Date.now();
+        if (now - lastLevelsAt.current >= 100) {
+          lastLevelsAt.current = now;
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length / 255;
+          setLevel(avg);
+          const next: number[] = [];
+          for (let i = 0; i < barCount; i++) {
+            let s = 0;
+            const start = i * binsPerBar;
+            const end = Math.min(start + binsPerBar, data.length);
+            for (let j = start; j < end; j++) s += data[j];
+            const a = s / (end - start) / 255;
+            next.push(Math.pow(a, 0.85));
+          }
+          setLevels(next);
         }
-        setLevels(next);
         rafRef.current = requestAnimationFrame(tick);
       };
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
@@ -168,18 +177,22 @@ export function useRecorder(onFile: (f: File) => void) {
           const cur = analyserRef.current;
           if (!cur) return;
           cur.getByteFrequencyData(data);
-          let sum = 0;
-          for (let i = 0; i < data.length; i++) sum += data[i];
-          setLevel(sum / data.length / 255);
-          const next: number[] = [];
-          for (let i = 0; i < barCount; i++) {
-            let s = 0;
-            const start = i * binsPerBar;
-            const end = Math.min(start + binsPerBar, data.length);
-            for (let j = start; j < end; j++) s += data[j];
-            next.push(Math.pow(s / (end - start) / 255, 0.85));
+          const now = Date.now();
+          if (now - lastLevelsAt.current >= 100) {
+            lastLevelsAt.current = now;
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) sum += data[i];
+            setLevel(sum / data.length / 255);
+            const next: number[] = [];
+            for (let i = 0; i < barCount; i++) {
+              let s = 0;
+              const start = i * binsPerBar;
+              const end = Math.min(start + binsPerBar, data.length);
+              for (let j = start; j < end; j++) s += data[j];
+              next.push(Math.pow(s / (end - start) / 255, 0.85));
+            }
+            setLevels(next);
           }
-          setLevels(next);
           rafRef.current = requestAnimationFrame(tick);
         };
         tick();

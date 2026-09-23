@@ -15,6 +15,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   const latest = c.reports[0] ?? null;
   return (
     <CaseClient
+      key={c.id}
       id={c.id}
       hospitalName={config.hospitalName}
       imageEnabled={imageOcrEnabled()}

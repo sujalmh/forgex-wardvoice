@@ -1,13 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Block } from "@/components/BlockCard";
 import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
 import { OverflowMenu } from "@/components/OverflowMenu";
 import { useRecorder } from "@/components/useRecorder";
-import { timeAgo } from "@/components/CasesClient";
+import { TimeAgo } from "@/components/CasesClient";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
 import type { TemplateDefinition } from "@/lib/templates/registry";
 
@@ -192,8 +193,10 @@ export function CaseClient({
           continue;
         }
         await postImage(f);
+      } else if (ext === ".txt") {
+        await importTxt(f);
       } else {
-        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (mp3, wav, ogg, webm) or image (jpg, png, webp).`);
+        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (mp3, wav, ogg, webm), image (jpg, png, webp), or .txt.`);
       }
     }
   }
@@ -315,7 +318,9 @@ export function CaseClient({
       const a = document.createElement("a");
       a.href = url;
       a.download = `${title.trim() || "discharge-report"}.pdf`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       URL.revokeObjectURL(url);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Export failed");
@@ -367,17 +372,20 @@ export function CaseClient({
     }
   }
 
-  const counts = { needs: 0, todo: 0, approved: 0 };
-  for (const f of template.fields) {
-    const s = rowStatus(approvals[f.key] === true, draft[f.key]);
-    counts[s]++;
-  }
+  const counts = useMemo(() => {
+    const c = { needs: 0, todo: 0, approved: 0 };
+    for (const f of template.fields) {
+      c[rowStatus(approvals[f.key] === true, draft[f.key])]++;
+    }
+    return c;
+  }, [template, approvals, draft]);
   const approvedCount = counts.approved;
   const completion = Math.round((approvedCount / template.fields.length) * 100);
-  const dirty =
-    report &&
-    (JSON.stringify(draft) !== JSON.stringify(report.data) ||
-      JSON.stringify(approvals) !== JSON.stringify(report.approvals ?? {}));
+  const draftJson = JSON.stringify(draft);
+  const approvalsJson = JSON.stringify(approvals);
+  const reportDataJson = report ? JSON.stringify(report.data) : null;
+  const reportApprovalsJson = report ? JSON.stringify(report.approvals ?? {}) : null;
+  const dirty = !!report && (draftJson !== reportDataJson || approvalsJson !== reportApprovalsJson);
   const nextKey = template.fields.find((f) => approvals[f.key] !== true)?.key ?? null;
   const nextField = nextKey ? template.fields.find((f) => f.key === nextKey)! : null;
   const openField = openKey ? template.fields.find((f) => f.key === openKey) ?? null : null;
@@ -387,10 +395,14 @@ export function CaseClient({
   const hasText = blocks.some((b) => b.text.trim());
   const finalized = status === "finalized";
 
-  const filteredFields = template.fields.filter((f) => {
-    if (secFilter === "all") return true;
-    return rowStatus(approvals[f.key] === true, draft[f.key]) === secFilter;
-  });
+  const filteredFields = useMemo(
+    () =>
+      template.fields.filter((f) => {
+        if (secFilter === "all") return true;
+        return rowStatus(approvals[f.key] === true, draft[f.key]) === secFilter;
+      }),
+    [template, approvals, draft, secFilter]
+  );
 
   function approveAndNext(key: string) {
     setApprovals((a) => ({ ...a, [key]: true }));
@@ -428,7 +440,7 @@ export function CaseClient({
       <div className="screen-only">
         <div className="review-bar">
           <div className="review-bar-inner">
-            <a href="/" className="back-link" aria-label="Back to all cases">‹ Cases</a>
+            <Link href="/" className="back-link" aria-label="Back to all cases">‹ Cases</Link>
             <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
             {caseId && titleDirty && (
               <button type="button" className="btn btn-sm" onClick={saveTitle} disabled={savingTitle}>
@@ -446,7 +458,9 @@ export function CaseClient({
               ) : dirty ? (
                 <><span className="dot" style={{ background: "var(--amber-dot)" }} aria-hidden="true" /> Unsaved changes</>
               ) : savedAt ? (
-                <span className="hide-sm">Saved {timeAgo(savedAt)}</span>
+                <span className="hide-sm">
+                  Saved <TimeAgo iso={savedAt} />
+                </span>
               ) : null}
             </span>
             <div className="review-actions">
@@ -576,7 +590,6 @@ export function CaseClient({
                 recorder={mic}
                 onAdd={addText}
                 onUploadFiles={postFiles}
-                onImportTxt={importTxt}
                 onDelete={removeBlock}
                 onMove={moveBlock}
               />

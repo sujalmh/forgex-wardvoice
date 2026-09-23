@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BlockCard, type Block } from "@/components/BlockCard";
 import { RecorderWaves } from "@/components/RecorderWaves";
-import { timeAgo } from "@/components/CasesClient";
+import { TimeAgo } from "@/components/CasesClient";
 
 type KindFilter = "all" | "text" | "audio" | "image";
 
@@ -22,13 +23,21 @@ export type Recorder = {
 
 export type ProcessingJob = { fileName: string };
 
-function noteMeta(b: Block): string {
-  const parts: string[] = [];
-  parts.push(b.kind === "audio" ? "Voice" : b.kind === "image" ? "Image" : "Text");
-  if (b.createdAt) parts.push(timeAgo(b.createdAt));
+type StagedFile = { id: number; file: File; preview: string | null };
+
+function formatSize(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function kindLabel(kind: string): string {
+  return kind === "audio" ? "Voice" : kind === "image" ? "Image" : "Text";
+}
+
+function noteLabel(b: Block): string {
   const len = b.text.trim().length;
-  parts.push(len === 0 ? "Empty" : `${len} chars`);
-  return parts.join(" · ");
+  return `${kindLabel(b.kind)} · ${len === 0 ? "Empty" : `${len} chars`}`;
 }
 
 export function NotesPanel({
@@ -40,7 +49,6 @@ export function NotesPanel({
   recorder,
   onAdd,
   onUploadFiles,
-  onImportTxt,
   onDelete,
   onMove,
 }: {
@@ -52,7 +60,6 @@ export function NotesPanel({
   recorder: Recorder;
   onAdd: () => void;
   onUploadFiles: (files: File[]) => void;
-  onImportTxt: (f: File) => void;
   onDelete: (id: string) => void;
   onMove: (fullIndex: number, dir: -1 | 1) => void;
 }) {
@@ -60,8 +67,23 @@ export function NotesPanel({
   const [newestFirst, setNewestFirst] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const [pending, setPending] = useState<StagedFile[]>([]);
+  const idRef = useRef(0);
   const uploadRef = useRef<HTMLInputElement | null>(null);
-  const txtRef = useRef<HTMLInputElement | null>(null);
+  const pendingRef = useRef<StagedFile[]>([]);
+  pendingRef.current = pending;
+
+  useEffect(() => () => {
+    pendingRef.current.forEach((p) => {
+      if (p.preview) URL.revokeObjectURL(p.preview);
+    });
+  }, []);
+
+  // Drop selection state that points at blocks which no longer exist
+  // (e.g. after delete while a note or preview is open).
+  useEffect(() => {
+    if (openId !== null && !blocks.some((b) => b.id === openId)) setOpenId(null);
+  }, [blocks, openId]);
 
   const countOf = (k: string) => blocks.filter((b) => b.kind === k).length;
   const textCount = countOf("text");
@@ -90,12 +112,43 @@ export function NotesPanel({
       else if (e.key === "ArrowLeft") setLightbox((lbIndex - 1 + gallery.length) % gallery.length);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [lbIndex, gallery.length]);
 
   function openLightbox(id: string) {
     const i = gallery.findIndex((g) => g.id === id);
     if (i >= 0) setLightbox(i);
+  }
+
+  // Uploads are staged for review; nothing leaves the browser until Submit.
+  function stageFiles(list: FileList | null) {
+    if (!list?.length) return;
+    const next: StagedFile[] = [];
+    for (const f of Array.from(list)) {
+      if (!f.size) continue;
+      next.push({ id: ++idRef.current, file: f, preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : null });
+    }
+    if (next.length) setPending((p) => [...p, ...next]);
+  }
+
+  function dropStaged(id: number) {
+    setPending((p) => {
+      const item = p.find((x) => x.id === id);
+      if (item?.preview) URL.revokeObjectURL(item.preview);
+      return p.filter((x) => x.id !== id);
+    });
+  }
+
+  function submitStaged(id: number) {
+    const item = pending.find((p) => p.id === id);
+    if (!item || busy) return;
+    dropStaged(id);
+    onUploadFiles([item.file]);
   }
 
   return (
@@ -169,35 +222,46 @@ export function NotesPanel({
             </button>
           ))}
         </div>
-        <button type="button" className="link-btn" onClick={() => txtRef.current?.click()}>
-          Import .txt
-        </button>
       </div>
       <input
         ref={uploadRef}
         type="file"
-        accept={imageEnabled ? ".mp3,.wav,.ogg,.webm,.jpg,.jpeg,.png,.webp" : ".mp3,.wav,.ogg,.webm"}
+        accept={imageEnabled ? ".mp3,.wav,.ogg,.webm,.jpg,.jpeg,.png,.webp,.txt" : ".mp3,.wav,.ogg,.webm,.txt"}
         multiple
         hidden
         aria-hidden="true"
         tabIndex={-1}
         onChange={(e) => {
-          if (e.target.files?.length) onUploadFiles(Array.from(e.target.files));
+          stageFiles(e.target.files);
           e.target.value = "";
         }}
       />
-      <input
-        ref={txtRef}
-        type="file"
-        accept=".txt"
-        hidden
-        aria-hidden="true"
-        tabIndex={-1}
-        onChange={(e) => {
-          if (e.target.files?.[0]) onImportTxt(e.target.files[0]);
-          e.target.value = "";
-        }}
-      />
+      {pending.length > 0 && (
+        <div className="pending-list" aria-label="Attachments to review">
+          {pending.map((p) => (
+            <div key={p.id} className="pending-row">
+              {p.preview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="pending-thumb" src={p.preview} alt="" />
+              ) : (
+                <span className={`kind-chip${p.file.type.startsWith("audio/") ? " kind-audio" : ""}`} aria-hidden="true">
+                  {p.file.type.startsWith("audio/") ? "VOICE" : "FILE"}
+                </span>
+              )}
+              <span className="pending-main">
+                <span className="note-title">{p.file.name || "unnamed"}</span>
+                <span className="note-meta">{formatSize(p.file.size)}</span>
+              </span>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => submitStaged(p.id)} disabled={busy}>
+                Submit
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => dropStaged(p.id)} aria-label={`Remove ${p.file.name || "unnamed"}`}>
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="notes-scroll">
         {audioJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Transcribing {audioJob.fileName} with medical dictation…</p>}
@@ -221,7 +285,7 @@ export function NotesPanel({
                   {b.kind === "image" && b.imagePath && caseId && (
                     <button type="button" className="thumb-btn" onClick={() => openLightbox(b.id)} aria-label={`Preview ${b.title}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/api/cases/${caseId}/images/${b.imagePath}`} alt="" />
+                      <img src={`/api/cases/${caseId}/images/${b.imagePath}`} alt="" loading="lazy" decoding="async" />
                     </button>
                   )}
                   <button
@@ -229,14 +293,24 @@ export function NotesPanel({
                     className="note-head"
                     aria-expanded={open}
                     onClick={() => setOpenId(open ? null : b.id)}
-                    aria-label={`${b.title}, ${noteMeta(b)}${open ? ", collapse" : ", expand"}`}
+                    aria-label={`${b.title}, ${noteLabel(b)}${open ? ", collapse" : ", expand"}`}
                   >
                     <span className={`kind-chip kind-${b.kind}`} aria-hidden="true">
                       {b.kind === "audio" ? "VOICE" : b.kind === "image" ? "IMAGE" : "TEXT"}
                     </span>
                     <span className="note-head-main">
                       <span className="note-title">{b.title}</span>
-                      <span className="note-meta">{noteMeta(b)}</span>
+                      <span className="note-meta">
+                        {kindLabel(b.kind)}
+                        {b.createdAt ? (
+                          <>
+                            {" · "}
+                            <TimeAgo iso={b.createdAt} />
+                          </>
+                        ) : null}
+                        {" · "}
+                        {b.text.trim().length === 0 ? "Empty" : `${b.text.trim().length} chars`}
+                      </span>
                       {!open && preview && <span className="note-preview">{preview}</span>}
                     </span>
                     <span className="note-chev" aria-hidden="true">›</span>
@@ -245,6 +319,7 @@ export function NotesPanel({
                 {open && (
                   <div className="note-editor">
                     <BlockCard
+                      key={b.id}
                       caseId={caseId ?? ""}
                       block={b}
                       first={fullIndex <= 0}
@@ -263,45 +338,47 @@ export function NotesPanel({
           })
         )}
       </div>
-      {lbIndex !== null && (
-        <div className="lb-backdrop" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image preview ${gallery[lbIndex].title}`}>
-          <span className="lb-count" aria-hidden="true">{lbIndex + 1} of {gallery.length}</span>
-          <button type="button" className="lb-x" onClick={() => setLightbox(null)} aria-label="Close preview">✕</button>
-          {gallery.length > 1 && (
-            <button
-              type="button"
-              className="lb-nav"
-              onClick={(e) => {
-                e.stopPropagation();
-                setLightbox((lbIndex - 1 + gallery.length) % gallery.length);
-              }}
-              aria-label="Previous image"
-            >
-              ‹
-            </button>
-          )}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="lb-img"
-            src={`/api/cases/${caseId}/images/${gallery[lbIndex].imagePath}`}
-            alt={gallery[lbIndex].title}
-            onClick={(e) => e.stopPropagation()}
-          />
-          {gallery.length > 1 && (
-            <button
-              type="button"
-              className="lb-nav"
-              onClick={(e) => {
-                e.stopPropagation();
-                setLightbox((lbIndex + 1) % gallery.length);
-              }}
-              aria-label="Next image"
-            >
-              ›
-            </button>
-          )}
-        </div>
-      )}
+      {lbIndex !== null &&
+        createPortal(
+          <div className="lb-backdrop" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image preview ${gallery[lbIndex].title}`}>
+            <span className="lb-count" aria-hidden="true">{lbIndex + 1} of {gallery.length}</span>
+            <button type="button" className="lb-x" onClick={() => setLightbox(null)} aria-label="Close preview">✕</button>
+            {gallery.length > 1 && (
+              <button
+                type="button"
+                className="lb-nav"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightbox((lbIndex - 1 + gallery.length) % gallery.length);
+                }}
+                aria-label="Previous image"
+              >
+                ‹
+              </button>
+            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              className="lb-img"
+              src={`/api/cases/${caseId}/images/${gallery[lbIndex].imagePath}`}
+              alt={gallery[lbIndex].title}
+              onClick={(e) => e.stopPropagation()}
+            />
+            {gallery.length > 1 && (
+              <button
+                type="button"
+                className="lb-nav"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightbox((lbIndex + 1) % gallery.length);
+                }}
+                aria-label="Next image"
+              >
+                ›
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

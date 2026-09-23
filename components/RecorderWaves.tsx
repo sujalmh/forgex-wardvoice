@@ -1,6 +1,7 @@
 "use client";
+import { memo } from "react";
 
-export function RecorderWaves({
+export const RecorderWaves = memo(function RecorderWaves({
   levels,
   active,
 }: {
@@ -23,4 +24,4 @@ export function RecorderWaves({
       })}
     </span>
   );
-}
+});
