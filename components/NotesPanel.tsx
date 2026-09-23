@@ -295,9 +295,6 @@ export function NotesPanel({
                     onClick={() => setOpenId(open ? null : b.id)}
                     aria-label={`${b.title}, ${noteLabel(b)}${open ? ", collapse" : ", expand"}`}
                   >
-                    <span className={`kind-chip kind-${b.kind}`} aria-hidden="true">
-                      {b.kind === "audio" ? "VOICE" : b.kind === "image" ? "IMAGE" : "TEXT"}
-                    </span>
                     <span className="note-head-main">
                       <span className="note-title">{b.title}</span>
                       <span className="note-meta">
