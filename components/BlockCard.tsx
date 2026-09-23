@@ -18,6 +18,7 @@ export function BlockCard({
   block,
   onMove,
   onDelete,
+  onPreview,
   first,
   last,
 }: {
@@ -25,6 +26,7 @@ export function BlockCard({
   block: Block;
   onMove: (dir: -1 | 1) => void;
   onDelete: () => void;
+  onPreview: () => void;
   first: boolean;
   last: boolean;
 }) {
@@ -82,8 +84,10 @@ export function BlockCard({
         <audio controls preload="metadata" src={`/api/cases/${caseId}/audio/${block.audioPath}`} />
       )}
       {block.kind === "image" && block.imagePath && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="note-image" src={`/api/cases/${caseId}/images/${block.imagePath}`} alt={block.title} />
+        <button type="button" className="thumb-btn thumb-btn-lg" onClick={onPreview} aria-label={`Preview ${block.title}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/cases/${caseId}/images/${block.imagePath}`} alt="" />
+        </button>
       )}
       <div className="note-editor-tools">
         <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || saving}>

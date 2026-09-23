@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Block } from "@/components/BlockCard";
-import { NotesPanel } from "@/components/NotesPanel";
+import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
 import { OverflowMenu } from "@/components/OverflowMenu";
@@ -70,8 +70,9 @@ export function CaseClient({
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
-  const [busyAudio, setBusyAudio] = useState(false);
-  const [busyImage, setBusyImage] = useState(false);
+  const [audioJob, setAudioJob] = useState<ProcessingJob | null>(null);
+  const [imageJob, setImageJob] = useState<ProcessingJob | null>(null);
+  const busyAudio = audioJob !== null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.createdAt : null);
@@ -141,7 +142,7 @@ export function CaseClient({
 
   async function postAudio(file: File) {
     setError("");
-    setBusyAudio(true);
+    setAudioJob({ fileName: file.name || "audio" });
     try {
       const cid = await ensureCase();
       const fd = new FormData();
@@ -153,13 +154,13 @@ export function CaseClient({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Transcription failed");
     } finally {
-      setBusyAudio(false);
+      setAudioJob(null);
     }
   }
 
   async function postImage(file: File) {
     setError("");
-    setBusyImage(true);
+    setImageJob({ fileName: file.name || "image" });
     try {
       const cid = await ensureCase();
       const fd = new FormData();
@@ -171,7 +172,29 @@ export function CaseClient({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Image OCR failed");
     } finally {
-      setBusyImage(false);
+      setImageJob(null);
+    }
+  }
+
+  const AUDIO_EXTS = new Set([".mp3", ".wav", ".ogg", ".webm"]);
+  const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+
+  // Single upload entry: route each file to transcription or OCR by type.
+  async function postFiles(files: File[]) {
+    const targets = files.filter((f) => f.size > 0);
+    if (targets.length === 0) return;
+    for (const f of targets) {
+      const ext = `.${(f.name.split(".").pop() ?? "").toLowerCase()}`;
+      if (AUDIO_EXTS.has(ext)) await postAudio(f);
+      else if (IMAGE_EXTS.has(ext)) {
+        if (!imageEnabled) {
+          setError("Image OCR is not configured");
+          continue;
+        }
+        await postImage(f);
+      } else {
+        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (mp3, wav, ogg, webm) or image (jpg, png, webp).`);
+      }
     }
   }
 
@@ -547,13 +570,12 @@ export function CaseClient({
               <NotesPanel
                 blocks={blocks}
                 caseId={caseId}
-                busyAudio={busyAudio}
-                busyImage={busyImage}
+                audioJob={audioJob}
+                imageJob={imageJob}
                 imageEnabled={imageEnabled}
                 recorder={mic}
                 onAdd={addText}
-                onUploadFile={postAudio}
-                onUploadImage={postImage}
+                onUploadFiles={postFiles}
                 onImportTxt={importTxt}
                 onDelete={removeBlock}
                 onMove={moveBlock}
