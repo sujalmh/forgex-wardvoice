@@ -44,7 +44,7 @@ const OcrJson = z.object({
   ),
 });
 
-function stripFences(s: string): string {
+export function stripFences(s: string): string {
   const t = s.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const a = t.indexOf("{");
   const b = t.lastIndexOf("}");

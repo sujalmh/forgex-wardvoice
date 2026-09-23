@@ -1,24 +1,49 @@
 import OpenAI from "openai";
+import { z } from "zod";
 import { config } from "../config";
-import { listModels } from "./ocr";
+import { listModels, stripFences } from "./ocr";
 
-// Test-only transcription through OpenCode Go chat/audio models. Production
-// voice notes keep using Google STT (lib/ai/transcribe.ts) and never call this.
-export { listModels as listSttTestModels };
+// Test-only transcription through OpenCode Go mimo models, mirroring the
+// vision pipeline: structured JSON output so the transcript comes back as
+// message content instead of reasoning. Production voice notes keep using
+// Google STT (lib/ai/transcribe.ts) and never call this.
+export async function listSttTestModels(): Promise<string[]> {
+  return (await listModels()).filter((m) => m.startsWith("mimo-")).sort();
+}
 
-// Per https://opencode.ai/docs/go Endpoints table: these model IDs are served
-// on /responses (muse-spark's URL differs from mimo-style /chat/completions).
-// Everything else OpenAI-compatible goes through /chat/completions.
-const RESPONSES_MODELS = new Set([
-  "grok-4.7",
-  "grok-4.6",
-  "gpt-6-luna",
-  "gpt-5.6-luna",
-  "muse-spark-1.3-contributor",
-  "muse-spark-1.2-contributor",
-]);
+const STT_SYSTEM_PROMPT =
+  "You are an expert medical transcriptionist. Transcribe the attached audio exactly as spoken, including medical terms, drug names, strengths, and dose notations. Identify distinct voices as SPEAKER_00, SPEAKER_01, and so on. Never summarize, translate, correct, or invent content. Output ONLY a JSON object {\"language\": string (for example en), \"transcript\": string (full transcription), \"segments\": [{\"speaker\": string, \"text\": string}]}.";
 
-const PROMPT = "Transcribe this audio exactly as spoken, including medical terms and drug names. Return only the transcription, no commentary.";
+const SttJson = z.object({
+  language: z.string().optional().default(""),
+  transcript: z.string().optional().default(""),
+  segments: z
+    .array(
+      z.object({
+        speaker: z.string().optional().default(""),
+        text: z.string(),
+      })
+    )
+    .optional()
+    .default([]),
+});
+
+function formatStt(model: string, parsed: z.infer<typeof SttJson>): string {
+  const lang = parsed.language.trim();
+  const head = `Transcript (${model})${lang ? ` [${lang}]` : ""}`;
+  const bySpeaker = new Map<string, string[]>();
+  for (const s of parsed.segments) {
+    if (!s.text.trim()) continue;
+    const sp = s.speaker.trim() || "Speaker";
+    bySpeaker.set(sp, [...(bySpeaker.get(sp) ?? []), s.text.trim()]);
+  }
+  const voices = [...bySpeaker].map(([sp, texts]) => `-- ${sp} --\n${texts.join(" ")}`);
+  const transcript = parsed.transcript.trim();
+  if (transcript && voices.length) return `${head}\n${transcript}\n\n${voices.join("\n\n")}`.trim();
+  if (transcript) return `${head}\n${transcript}`.trim();
+  if (voices.length) return `${head}\n${voices.join("\n\n")}`.trim();
+  return "";
+}
 
 function audioFormat(mimeType: string): "wav" | "mp3" {
   const clean = mimeType.split(";")[0].trim().toLowerCase();
@@ -27,56 +52,35 @@ function audioFormat(mimeType: string): "wav" | "mp3" {
   throw new Error("Use wav or mp3 for the model test (chat audio input only supports wav/mp3).");
 }
 
-function testClient(sessionId: string) {
-  return new OpenAI({
+export async function testSttModel(model: string, audio: Buffer, mimeType: string, sessionId: string): Promise<string> {
+  if (!model.startsWith("mimo-")) throw new Error("Audio test is limited to mimo models.");
+  const format = audioFormat(mimeType);
+  const res = await new OpenAI({
     apiKey: config.llmApiKey,
     baseURL: config.llmBaseUrl,
     defaultHeaders: { "x-opencode-session": sessionId },
-  });
-}
-
-async function viaChat(client: OpenAI, model: string, audio: Buffer, format: "wav" | "mp3"): Promise<string> {
-  const res = await client.chat.completions.create({
+  }).chat.completions.create({
     model,
     messages: [
+      { role: "system", content: STT_SYSTEM_PROMPT },
       {
         role: "user",
         content: [
-          { type: "text", text: PROMPT },
+          { type: "text", text: "Transcribe this audio." },
           { type: "input_audio", input_audio: { data: audio.toString("base64"), format } },
         ],
       },
     ],
+    response_format: { type: "json_object" },
   });
-  return res.choices[0]?.message?.content?.trim() ?? "";
-}
-
-async function viaResponses(client: OpenAI, model: string, audio: Buffer, format: "wav" | "mp3"): Promise<string> {
-  // Responses input has no audio part; attach the clip as a base64 file.
-  const res = await client.responses.create({
-    model,
-    input: [
-      {
-        role: "user",
-        content: [
-          { type: "input_text", text: PROMPT },
-          { type: "input_file", filename: `audio.${format}`, file_data: `data:audio/${format};base64,${audio.toString("base64")}` },
-        ],
-      },
-    ],
-  });
-  return res.output_text.trim();
-}
-
-export async function testSttModel(model: string, audio: Buffer, mimeType: string, sessionId: string): Promise<string> {
-  // MiniMax/Qwen are served on the Anthropic /messages endpoint: unreachable
-  // with the OpenAI SDK, so fail fast with the reason instead of a cryptic 404.
-  if (model.startsWith("minimax-") || model.startsWith("qwen")) {
-    throw new Error(`${model} is served on the Anthropic messages endpoint and cannot be tested here.`);
+  const choice = res.choices[0];
+  const raw = choice?.message?.content ?? "";
+  try {
+    const out = formatStt(model, SttJson.parse(JSON.parse(stripFences(raw))));
+    if (out) return out;
+  } catch {
+    // Fall back to raw text when JSON parse fails.
   }
-  const format = audioFormat(mimeType);
-  const client = testClient(sessionId);
-  const text = RESPONSES_MODELS.has(model) ? await viaResponses(client, model, audio, format) : await viaChat(client, model, audio, format);
-  if (!text) throw new Error(`${model} returned an empty transcription.`);
-  return text;
+  if (!raw.trim()) throw new Error(`${model} returned no text (finish_reason: ${choice?.finish_reason ?? "unknown"}).`);
+  return raw.trim();
 }

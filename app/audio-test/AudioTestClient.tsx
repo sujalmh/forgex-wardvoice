@@ -42,9 +42,8 @@ export function AudioTestClient({ models }: { models: string[] }) {
     <div className="container">
       <h1>Audio model test</h1>
       <p className="muted">
-        Upload a wav/mp3 clip, pick a model, and view its transcription. Muse-spark/grok/luna models run on the
-        responses endpoint, the rest on chat completions; minimax/qwen (Anthropic endpoint) are rejected with the
-        reason. This calls the live model and uses credits.
+        Upload a wav/mp3 clip, pick a mimo model, and view its structured transcription (full text plus per-speaker
+        segments). This calls the live model and uses credits.
       </p>
 
       {models.length === 0 && <p className="banner banner-error">Could not load models from the provider.</p>}
