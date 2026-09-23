@@ -223,15 +223,19 @@ body {
   grid-template-areas: "top" "side" "sections";
   gap: 14px; padding-top: 14px; align-items: start;
 }
+/* Pass-through on mobile so top/side/sections keep their stacked order. */
+.review-main { display: contents; }
 .review-top { grid-area: top; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; align-content: start; }
 .review-side { grid-area: side; min-width: 0; }
 .review-sections { grid-area: sections; min-width: 0; }
 @media (min-width: 1024px) {
   .review-grid {
     grid-template-columns: minmax(0, 1fr) 360px;
-    grid-template-areas: "top side" "sections side";
+    grid-template-areas: "main side";
   }
-  .review-side { position: sticky; top: calc(var(--topbar-h) + 62px); height: calc(100dvh - var(--topbar-h) - 76px); display: flex; }
+  /* Left column owns progress + sections, so notes growth never moves them. */
+  .review-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; grid-area: main; }
+  .review-side { position: sticky; top: calc(var(--topbar-h) + 62px); max-height: calc(100dvh - var(--topbar-h) - 76px); display: flex; }
   .review-side .panel { display: flex; flex-direction: column; min-height: 0; width: 100%; }
   .review-side .notes-scroll { overflow-y: auto; min-height: 0; max-height: none; }
 }

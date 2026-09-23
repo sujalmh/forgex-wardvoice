@@ -504,6 +504,7 @@ export function CaseClient({
           {mic.error && <p className="banner banner-error" role="alert">{mic.error}</p>}
 
           <div className="review-grid">
+            <div className="review-main">
             <div className="review-top">
               {report ? (
                 <section className="panel" aria-label="Review progress">
@@ -580,21 +581,6 @@ export function CaseClient({
               </div>
             </div>
 
-            <aside className="review-side" aria-label="Notes column">
-              <NotesPanel
-                blocks={blocks}
-                caseId={caseId}
-                audioJob={audioJob}
-                imageJob={imageJob}
-                imageEnabled={imageEnabled}
-                recorder={mic}
-                onAdd={addText}
-                onUploadFiles={postFiles}
-                onDelete={removeBlock}
-                onMove={moveBlock}
-              />
-            </aside>
-
             <section className="panel review-sections" aria-label="Report sections">
               <div className="panel-head">
                 <h2>Report sections{report ? ` · ${template.fields.length}` : ""}</h2>
@@ -647,6 +633,21 @@ export function CaseClient({
                 )}
               </div>
             </section>
+            </div>
+            <aside className="review-side" aria-label="Notes column">
+              <NotesPanel
+                blocks={blocks}
+                caseId={caseId}
+                audioJob={audioJob}
+                imageJob={imageJob}
+                imageEnabled={imageEnabled}
+                recorder={mic}
+                onAdd={addText}
+                onUploadFiles={postFiles}
+                onDelete={removeBlock}
+                onMove={moveBlock}
+              />
+            </aside>
           </div>
         </div>
       </div>
