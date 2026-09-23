@@ -53,7 +53,7 @@ Follow AGENTS.md principles. Check off in order. No extra scope.
 - [x] `POST /api/cases/:id/blocks/image` (upload -> `ocrImage` -> image block) + `GET /api/cases/:id/images/:filename` (serve, `discharge-images/` prefix); `Block.imagePath` migration
 - [x] `lib/ai/ocr.ts` provider seam; `imageOcrEnabled()` true only when `IMAGE_OCR_PROVIDER` + `IMAGE_OCR_MODEL` set. Unset (default) -> upload route 503, UI hidden. No mock OCR output.
 - [x] UI: image pill/preview in `BlockCard`; "Image" upload button shown only when enabled
-- [ ] Connect a real OCR provider (set `IMAGE_OCR_PROVIDER`, `IMAGE_OCR_MODEL`, key/base URL) and verify live upload -> OCR -> generate
+- [x] Connect a real OCR provider (set `IMAGE_OCR_PROVIDER`, `IMAGE_OCR_MODEL`, key/base URL) and verify live upload -> OCR -> generate (done 23-Sep: `openai` + `deepseek-v4-flash-vision-exp` on the same Go endpoint/key; muse-spark can't serve app traffic - Go build ignores image input, Zen free-tier 403s outside OpenCode; Go also requires `x-opencode-session` so the image route now passes the case id like generate does; verified live: clean + slanted script transcribed exactly, image block -> generate -> delete, `tsc`/`build`/schema clean)
 
 ## P7 - Clinical UI Redesign + PDF Export
 - [x] Two-page IA kept separate: Cases (triage list) vs Case Review (section workflow). No merged page.
