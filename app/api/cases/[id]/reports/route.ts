@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createReport, latestReport } from "@/lib/reports";
-import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
+import { DEFAULT_TEMPLATE_ID, getTemplateOrDefault } from "@/lib/templates/registry";
 import { zodForTemplate } from "@/lib/templates/validation";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = await req.json().catch(() => ({}));
   const templateId = typeof body.templateId === "string" ? body.templateId : DEFAULT_TEMPLATE_ID;
   try {
-    const template = getTemplate(templateId);
+    const template = getTemplateOrDefault(templateId);
     const data = zodForTemplate(template).parse(body.data);
     if (!Object.values(data).some((v) => v)) {
       return NextResponse.json({ error: "Nothing to save: all sections are empty" }, { status: 400 });
