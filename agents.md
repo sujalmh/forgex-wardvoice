@@ -4,7 +4,7 @@
 Web app (Next.js + TypeScript + Prisma + local Postgres) for English discharge reports.
 Cloud LLM/STT/OCR. Image OCR is config-gated and disabled until an OCR provider is set. No bookmarking. No redact util (was only for images/OCR).
 
-Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by Google STT + image blocks OCR'd to text) -> Generate (LLM structured output over combined blocks) -> Edit -> Save / Print PDF.
+Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by the audio model + image blocks OCR'd to text) -> Generate (LLM structured output over combined blocks) -> Edit -> Save / Print PDF.
 
 Single template in MVP: `discharge_general_v1` (17 sections). Code must allow adding templates without pipeline rewrite.
 
@@ -12,7 +12,7 @@ Single template in MVP: `discharge_general_v1` (17 sections). Code must allow ad
 - Next.js App Router, TypeScript strict
 - Prisma + local Postgres (`DATABASE_URL` in `.env`, never hardcoded)
 - Local disk `uploads/` for audio (path in DB only)
-- Cloud: OpenCode Go (OpenAI-compatible, `LLM_BASE_URL=https://opencode.ai/zen/go/v1`, cheap test model `LLM_MODEL=mimo-v2.5`) for extraction; Google STT `medical_dictation` (`STT_PROVIDER=google`, creds via `GOOGLE_CREDENTIALS_JSON`) for voice; image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
+- Cloud: OpenCode Go (OpenAI-compatible, `LLM_BASE_URL=https://opencode.ai/zen/go/v1`, cheap test model `LLM_MODEL=mimo-v2.5`) for extraction; audio transcription via `AUDIO_STT_MODEL` (default `mimo-v2.6-flash`, same Go endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
 - PDF: single layout component per template
 
 ## Working Principles (must follow)

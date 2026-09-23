@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { toTranscribableFile } from "./audioToWav";
 
 // Shared mic recorder: records via MediaRecorder, delivers a File on submit.
 // While recording: pause + stop. While paused: resume + submit.
@@ -213,16 +214,22 @@ export function useRecorder(onFile: (f: File) => void) {
     }
     const chunks = chunksRef.current;
     const type = r.mimeType || "audio/webm";
+    const ext = type.includes("mp4") ? ".mp4" : type.includes("ogg") ? ".ogg" : ".webm";
     r.onstop = () => {
       stopTracks();
       const blob = new Blob(chunks, { type });
-      const file = blob.size ? new File([blob], `dictation-${Date.now()}.webm`, { type: blob.type }) : null;
-      if (deliver) {
-        if (file) cbRef.current(file);
-      } else if (file) {
-        pendingRef.current = file;
-        setStopped(true);
-      }
+      if (!blob.size) return;
+      // webm takes are converted to wav in the browser; supported takes pass through.
+      void toTranscribableFile(blob, `dictation-${Date.now()}${ext}`)
+        .then((file) => {
+          if (deliver) {
+            cbRef.current(file);
+          } else {
+            pendingRef.current = file;
+            setStopped(true);
+          }
+        })
+        .catch((e) => setError(e instanceof Error ? e.message : "Mic take could not be prepared. Retry or type instead."));
     };
     r.stop();
   }

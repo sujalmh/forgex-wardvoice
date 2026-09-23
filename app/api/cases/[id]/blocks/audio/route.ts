@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { extname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createBlock } from "@/lib/blocks";
-import { transcribeBuffer } from "@/lib/ai/transcribe";
+import { transcribeAudio } from "@/lib/ai/stt";
 import { putObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
-const ALLOWED = new Set([".mp3", ".wav", ".ogg", ".webm"]);
-const MAX_BYTES = 8 * 1024 * 1024;
+const ALLOWED = new Set([".mp3", ".wav", ".ogg", ".m4a", ".mp4", ".flac"]);
+const MAX_BYTES = 10 * 1024 * 1024;
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,12 +16,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const audio = form?.get("audio");
   if (!(audio instanceof File)) return NextResponse.json({ error: "No audio file" }, { status: 400 });
   const ext = extname(audio.name).toLowerCase();
-  if (!ALLOWED.has(ext)) return NextResponse.json({ error: "Unsupported audio type. Use mp3, wav, ogg, or webm." }, { status: 400 });
-  if (audio.size > MAX_BYTES) return NextResponse.json({ error: "Audio too large. Keep clips under 8 MB." }, { status: 413 });
+  if (!ALLOWED.has(ext)) return NextResponse.json({ error: "Unsupported audio type. Use wav, mp3, ogg, m4a, or flac." }, { status: 400 });
+  if (audio.size > MAX_BYTES) return NextResponse.json({ error: "Audio too large. Keep clips under 10 MB." }, { status: 413 });
   try {
     const buf = Buffer.from(await audio.arrayBuffer());
-    const mime = (audio.type || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
-    const text = await transcribeBuffer(buf, mime);
+    const mime = (audio.type || "audio/wav").split(";")[0].trim().toLowerCase() || "audio/wav";
+    const text = await transcribeAudio(buf, mime, id);
     const filename = `${randomUUID()}${ext}`;
     await putObject("audio", filename, buf, mime);
     const block = await createBlock(id, {

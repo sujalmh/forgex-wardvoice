@@ -15,29 +15,14 @@ export const config = {
   get llmApiKey() {
     return required("LLM_API_KEY");
   },
-  get sttApiKey() {
-    return process.env.STT_API_KEY || process.env.LLM_API_KEY || required("LLM_API_KEY");
-  },
   get llmModel() {
     return optional("LLM_MODEL", "mimo-v2.5");
   },
+  get audioSttModel() {
+    return optional("AUDIO_STT_MODEL", "mimo-v2.6-flash");
+  },
   get llmBaseUrl() {
     return process.env.LLM_BASE_URL || undefined;
-  },
-  get sttProvider() {
-    return optional("STT_PROVIDER", "google");
-  },
-  get sttModel() {
-    return optional("STT_MODEL", "medical_dictation");
-  },
-  get sttLanguage() {
-    return optional("STT_LANGUAGE", "en-US");
-  },
-  get sttSampleRate() {
-    return process.env.STT_SAMPLE_RATE ? Number(process.env.STT_SAMPLE_RATE) : undefined;
-  },
-  get sttBaseUrl() {
-    return process.env.STT_BASE_URL || undefined;
   },
   get imageOcrProvider() {
     return optional("IMAGE_OCR_PROVIDER", "");
@@ -50,9 +35,6 @@ export const config = {
   },
   get imageOcrBaseUrl() {
     return process.env.IMAGE_OCR_BASE_URL || undefined;
-  },
-  get gcsBucket() {
-    return process.env.GCS_BUCKET || "";
   },
   get uploadDir() {
     return optional("UPLOAD_DIR", "./uploads");

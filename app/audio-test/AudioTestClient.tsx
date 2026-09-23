@@ -42,7 +42,7 @@ export function AudioTestClient({ models }: { models: string[] }) {
     <div className="container">
       <h1>Audio model test</h1>
       <p className="muted">
-        Upload a wav/mp3 clip, pick a mimo model, and view its structured transcription (full text plus per-speaker
+        Upload a wav, mp3, ogg, m4a, or flac clip, pick a mimo model, and view its structured transcription (full text plus per-speaker
         segments). This calls the live model and uses credits.
       </p>
 
@@ -53,12 +53,12 @@ export function AudioTestClient({ models }: { models: string[] }) {
           <h2>Input</h2>
         </div>
         <div className="panel-body">
-          <label className="eyebrow" htmlFor="audio-file">Audio (wav or mp3)</label>
+          <label className="eyebrow" htmlFor="audio-file">Audio (wav, mp3, ogg, m4a, flac)</label>
           <input
             id="audio-file"
             className="input"
             type="file"
-            accept=".wav,.mp3,audio/wav,audio/mpeg"
+            accept=".wav,.mp3,.ogg,.m4a,.mp4,.flac,audio/wav,audio/mpeg,audio/ogg,audio/mp4,audio/flac"
             onChange={(e) => pick(e.target.files?.[0] ?? null)}
           />
           {preview && (

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { testSttModel } from "@/lib/ai/stt-test";
+import { testSttModel } from "@/lib/ai/stt";
 
 export const runtime = "nodejs";
 

@@ -226,7 +226,7 @@ export function NotesPanel({
       <input
         ref={uploadRef}
         type="file"
-        accept={imageEnabled ? ".mp3,.wav,.ogg,.webm,.jpg,.jpeg,.png,.webp,.txt" : ".mp3,.wav,.ogg,.webm,.txt"}
+        accept={imageEnabled ? ".mp3,.wav,.ogg,.m4a,.mp4,.flac,.jpg,.jpeg,.png,.webp,.txt" : ".mp3,.wav,.ogg,.m4a,.mp4,.flac,.txt"}
         multiple
         hidden
         aria-hidden="true"
@@ -264,7 +264,7 @@ export function NotesPanel({
       )}
 
       <div className="notes-scroll">
-        {audioJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Transcribing {audioJob.fileName} with medical dictation…</p>}
+          {audioJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Transcribing {audioJob.fileName}…</p>}
         {imageJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Reading {imageJob.fileName}… extracting text + document context…</p>}
         {blocks.length === 0 ? (
           <div className="notes-empty">

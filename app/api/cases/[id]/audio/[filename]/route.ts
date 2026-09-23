@@ -8,6 +8,9 @@ const TYPES: Record<string, string> = {
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
   ".webm": "audio/webm",
+  ".m4a": "audio/mp4",
+  ".mp4": "audio/mp4",
+  ".flac": "audio/flac",
 };
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; filename: string }> }) {

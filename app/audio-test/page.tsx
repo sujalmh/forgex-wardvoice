@@ -1,4 +1,4 @@
-import { listSttTestModels } from "@/lib/ai/stt-test";
+import { listSttTestModels } from "@/lib/ai/stt";
 import { AudioTestClient } from "./AudioTestClient";
 
 export const dynamic = "force-dynamic";

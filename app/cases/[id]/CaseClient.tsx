@@ -177,7 +177,7 @@ export function CaseClient({
     }
   }
 
-  const AUDIO_EXTS = new Set([".mp3", ".wav", ".ogg", ".webm"]);
+  const AUDIO_EXTS = new Set([".mp3", ".wav", ".ogg", ".m4a", ".mp4", ".flac"]);
   const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
   // Single upload entry: route each file to transcription or OCR by type.
@@ -196,7 +196,7 @@ export function CaseClient({
       } else if (ext === ".txt") {
         await importTxt(f);
       } else {
-        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (mp3, wav, ogg, webm), image (jpg, png, webp), or .txt.`);
+        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (wav, mp3, ogg, m4a, flac), image (jpg, png, webp), or .txt.`);
       }
     }
   }
