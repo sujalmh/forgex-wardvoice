@@ -11,16 +11,19 @@ export function imageOcrEnabled(): boolean {
 const MEDICAL_RULES =
   "You are an expert medical transcriptionist reading a photographed clinical document, often in a doctor's handwriting. Transcribe the text exactly as written, including medical abbreviations, drug names, strengths, and dose notations (for example 1-0-1, 5% DNS). Preserve line breaks, headings, lists, and table rows. Never summarize, translate, correct, complete, or infer missing content. If a character or word is illegible, write [illegible] instead of guessing. Never invent labs, medicines, doses, dates, or names.";
 
-// Production OCR prompt: rules + main-page focus + per-unit confidence JSON
-// so report generation has context. Annotation deferred: optional note/unit.
+// Production OCR prompt: rules + main-page focus + per-section confidence
+// JSON so report generation has context. Sections (not lines): models chunk
+// semantic regions reliably but fake per-line precision. Annotation deferred:
+// optional note per section.
 const OCR_SYSTEM_PROMPT =
-  `${MEDICAL_RULES} Identify the single main in-focus page filling most of the frame and transcribe ONLY that page. Ignore folded-over sheets, background pages, desk, hands, and staples. Split the transcription into extraction units (one per visual line, row, or box). For each unit estimate confidence 0.0-1.0 (1.0 printed and clear, 0.7-0.9 legible handwriting, below 0.5 a guess or partly illegible). Output ONLY a JSON object {"units": [{"text": string, "confidence": number}]} with confidence rounded to 2 decimals.`;
+  `${MEDICAL_RULES} Identify the single main in-focus page filling most of the frame and transcribe ONLY that page. Ignore folded-over sheets, background pages, desk, hands, and staples. Organize the transcription into sections using the document's own headings (for example Patient Details, Complaints, History, Examination, Investigations, Treatment, Medications); use a generic heading only when the page has none. For each section estimate confidence 0.0-1.0 for the section as a whole (1.0 printed and clear, 0.7-0.9 legible handwriting, below 0.5 partly illegible or guessed). Output ONLY a JSON object {"sections": [{"heading": string, "text": string, "confidence": number}]} with confidence rounded to 2 decimals.`;
 
 const INSTRUCTION = "Transcribe the text in this image.";
 
 const OcrJson = z.object({
-  units: z.array(
+  sections: z.array(
     z.object({
+      heading: z.string(),
       text: z.string(),
       confidence: z.number().min(0).max(1),
       // Future: mandatory annotation (legibility / location / clinical flag).
@@ -36,19 +39,18 @@ function stripFences(s: string): string {
   return a >= 0 && b > a ? t.slice(a, b + 1) : t;
 }
 
-function formatUnit(text: string, confidence: number, note?: string): string {
+function formatSection(heading: string, text: string, confidence: number, note?: string): string {
   const conf = Math.min(1, Math.max(0, confidence)).toFixed(2);
-  return text
+  const head = heading.trim() || "Untitled section";
+  // Optional note serialized inline so a future mandatory-annotation
+  // pass needs no format change; omitted when absent.
+  const tag = note && note.trim() ? `## ${head} [confidence: ${conf}] // ${note.trim()}` : `## ${head} [confidence: ${conf}]`;
+  const body = text
     .split("\n")
-    .map((line) => {
-      const t = line.trimEnd();
-      if (!t.trim()) return "";
-      // Optional note serialized inline so a future mandatory-annotation
-      // pass needs no format change; omitted when absent.
-      return note && note.trim() ? `[${conf}] ${t} // ${note.trim()}` : `[${conf}] ${t}`;
-    })
-    .filter((l) => l)
+    .map((line) => line.trimEnd())
+    .filter((l) => l.trim())
     .join("\n");
+  return body ? `${tag}\n${body}` : tag;
 }
 
 function visionClient(apiKey: string, baseURL: string | undefined, sessionId?: string) {
@@ -60,8 +62,8 @@ function visionClient(apiKey: string, baseURL: string | undefined, sessionId?: s
 }
 
 // Single OCR pipeline shared by image blocks and the vision-test page: same
-// prompt, same per-unit confidence format. Only the model (and creds) differ,
-// so the test page shows exactly what production would store for that model.
+// prompt, same per-section confidence format. Only the model (and creds)
+// differ, so the test page shows exactly what production would store.
 export async function ocrImage(image: Buffer, mimeType: string, sessionId?: string): Promise<string> {
   if (config.imageOcrProvider !== "openai") throw new Error("Image OCR provider is not configured");
   return ocrWithModel(
@@ -100,11 +102,11 @@ async function ocrWithModel(
   const raw = res.choices[0]?.message?.content ?? "";
   try {
     const parsed = OcrJson.parse(JSON.parse(stripFences(raw)));
-    const lines = parsed.units
-      .map((u) => formatUnit(u.text, u.confidence, u.note))
+    const lines = parsed.sections
+      .map((s) => formatSection(s.heading, s.text, s.confidence, s.note))
       .filter(Boolean)
-      .join("\n");
-    // Fall back to raw text if the model returned no usable units.
+      .join("\n\n");
+    // Fall back to raw text if the model returned no usable sections.
     return lines.trim() || raw.trim();
   } catch {
     // Backward compatible: keep plain transcription when JSON parse fails.

@@ -1,7 +1,7 @@
 import type { TemplateDefinition } from "./registry";
 
 export const SYSTEM_PROMPT =
-  "You extract an English hospital DISCHARGE SUMMARY from case notes. Output only JSON matching the schema. Use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. Image notes prefix each line with [confidence 0.00-1.00]: weigh high-confidence lines normally, treat lines below 0.50 as uncertain and use null when only such lines support a section. Never copy the [x.xx] tags or // notes into the output.";
+  "You extract an English hospital DISCHARGE SUMMARY from case notes. Output only JSON matching the schema. Use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. Image notes mark each OCR section as ## Heading [confidence: 0.00-1.00]: weigh high-confidence sections normally, treat sections below 0.50 as uncertain and use null when only such sections support a field. Never copy the headers, tags, or // notes into the output.";
 
 const HINTS: Record<string, string> = {
   department: "e.g. DEPARTMENT OF CARDIOLOGY. Null if unknown.",
@@ -32,5 +32,5 @@ export function buildUserPrompt(t: TemplateDefinition, scratchpadText: string): 
   const keys = t.fields
     .map((f) => `"${f.key}": string | null  // ${f.label}${HINTS[f.key] ? ` — ${HINTS[f.key]}` : ""}`)
     .join("\n");
-  return `Template ${t.id} v${t.version}. Return ONLY a JSON object with exactly these keys:\n${keys}\n\nRules: use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. Lines starting with [x.xx] carry OCR confidence (below 0.50 is uncertain); never copy the tags into values.\n\nScratchpad:\n${scratchpadText}`;
+  return `Template ${t.id} v${t.version}. Return ONLY a JSON object with exactly these keys:\n${keys}\n\nRules: use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. OCR sections headed ## ... [confidence: x.xx] carry section confidence (below 0.50 is uncertain); never copy headers or tags into values.\n\nScratchpad:\n${scratchpadText}`;
 }
