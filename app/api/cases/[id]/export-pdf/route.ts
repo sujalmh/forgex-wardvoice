@@ -3,7 +3,7 @@ import { getCase } from "@/lib/cases";
 import { config } from "@/lib/config";
 import { renderDischargePdf } from "@/lib/pdf/document";
 import { latestReport } from "@/lib/reports";
-import { DEFAULT_TEMPLATE_ID, getTemplateOrDefault } from "@/lib/templates/registry";
+import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 import { zodForTemplate } from "@/lib/templates/validation";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!c) return NextResponse.json({ error: "Case not found" }, { status: 404 });
     // The stored report owns the template; the client only supplies current edits.
     const stored = await latestReport(id);
-    const template = getTemplateOrDefault(
+    const template = getTemplate(
       stored?.templateId ?? (typeof body.templateId === "string" ? body.templateId : DEFAULT_TEMPLATE_ID)
     );
     const data = zodForTemplate(template).parse(body.data);
