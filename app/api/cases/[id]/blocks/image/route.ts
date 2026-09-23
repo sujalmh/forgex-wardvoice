@@ -22,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const buf = Buffer.from(await image.arrayBuffer());
     const mime = (image.type || "image/jpeg").split(";")[0].trim().toLowerCase() || "image/jpeg";
-    const text = await ocrImage(buf, mime);
+    const text = await ocrImage(buf, mime, id);
     const filename = `${randomUUID()}${ext}`;
     await putObject("image", filename, buf, mime);
     const block = await createBlock(id, {
