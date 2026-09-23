@@ -25,7 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const buf = await getObject("audio", filename);
     if (!buf) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return new Response(new Uint8Array(buf), {
-      headers: { "Content-Type": type, "Content-Length": String(total), "Accept-Ranges": "bytes" },
+      headers: { "Content-Type": type, "Content-Length": String(total), "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=31536000, immutable" },
     });
   }
   const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
@@ -52,6 +52,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       "Content-Length": String(end - start + 1),
       "Content-Range": `bytes ${start}-${end}/${total}`,
       "Accept-Ranges": "bytes",
+      "Cache-Control": "private, max-age=31536000, immutable",
     },
   });
 }

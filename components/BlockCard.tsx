@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { timeAgo } from "@/components/CasesClient";
+import { useEffect, useState } from "react";
+import { TimeAgo } from "@/components/CasesClient";
 
 export type Block = {
   id: string;
@@ -18,6 +18,7 @@ export function BlockCard({
   block,
   onMove,
   onDelete,
+  onPreview,
   first,
   last,
 }: {
@@ -25,6 +26,7 @@ export function BlockCard({
   block: Block;
   onMove: (dir: -1 | 1) => void;
   onDelete: () => void;
+  onPreview: () => void;
   first: boolean;
   last: boolean;
 }) {
@@ -34,6 +36,14 @@ export function BlockCard({
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const dirty = title !== base.title || text !== base.text;
+
+  // Resync when a different block is shown in this editor slot.
+  useEffect(() => {
+    setTitle(block.title);
+    setText(block.text);
+    setBase({ title: block.title, text: block.text });
+    setFailed(false);
+  }, [block.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     if (!dirty || saving) return;
@@ -59,7 +69,14 @@ export function BlockCard({
       <div className="spread" style={{ marginBottom: 8 }}>
         <span className="muted">
           {block.kind === "audio" ? "Voice note" : block.kind === "image" ? "Image note" : "Text note"}
-          {block.createdAt ? ` · ${timeAgo(block.createdAt)}` : ""}
+          {block.createdAt ? (
+            <>
+              {" · "}
+              <TimeAgo iso={block.createdAt} />
+            </>
+          ) : (
+            ""
+          )}
           {dirty ? " · Unsaved changes" : ""}
           {failed ? " · Save failed" : ""}
         </span>
@@ -82,8 +99,10 @@ export function BlockCard({
         <audio controls preload="metadata" src={`/api/cases/${caseId}/audio/${block.audioPath}`} />
       )}
       {block.kind === "image" && block.imagePath && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="note-image" src={`/api/cases/${caseId}/images/${block.imagePath}`} alt={block.title} />
+        <button type="button" className="thumb-btn thumb-btn-lg" onClick={onPreview} aria-label={`Preview ${block.title}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/cases/${caseId}/images/${block.imagePath}`} alt="" loading="lazy" decoding="async" />
+        </button>
       )}
       <div className="note-editor-tools">
         <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || saving}>

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 export type CaseSummary = {
@@ -30,6 +30,20 @@ export function timeAgo(iso: string): string {
   const d = Math.floor(h / 24);
   if (d < 30) return `${d}d ago`;
   return new Date(iso).toLocaleDateString();
+}
+
+export function TimeAgo({ iso, className }: { iso: string; className?: string }) {
+  const [label, setLabel] = useState(() => timeAgo(iso));
+  useEffect(() => {
+    setLabel(timeAgo(iso));
+    const t = setInterval(() => setLabel(timeAgo(iso)), 30000);
+    return () => clearInterval(t);
+  }, [iso]);
+  return (
+    <span className={className} suppressHydrationWarning>
+      {label}
+    </span>
+  );
 }
 
 function statusPill(status: string): { text: string; cls: string } {
@@ -182,7 +196,9 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
                       <span className="progress-label">No report yet</span>
                     )}
                   </span>
-                  <span className="case-updated">{timeAgo(c.updatedAt)}</span>
+                  <span className="case-updated">
+                    <TimeAgo iso={c.updatedAt} />
+                  </span>
                   <span className="case-chev" aria-hidden="true">›</span>
                 </Link>
               </li>

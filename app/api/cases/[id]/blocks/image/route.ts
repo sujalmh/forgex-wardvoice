@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { extname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createBlock } from "@/lib/blocks";
-import { imageOcrEnabled, ocrImage } from "@/lib/ai/ocr";
+import { imageOcrEnabled, ocrImage, documentTitleFromOcr } from "@/lib/ai/ocr";
 import { putObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await putObject("image", filename, buf, mime);
     const block = await createBlock(id, {
       kind: "image",
-      title: image.name.replace(/\.[^.]+$/, "").slice(0, 200) || "Image note",
+      title: documentTitleFromOcr(text, image.name.replace(/\.[^.]+$/, "").slice(0, 200) || "Image note"),
       text,
       imagePath: filename,
     });

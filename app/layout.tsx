@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "Discharge Reports" };
@@ -10,12 +11,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="topbar">
           <div className="topbar-inner">
-            <a className="brand" href="/">
+            <Link className="brand" href="/" prefetch>
               <span className="brand-mark" aria-hidden="true">+</span>
               Discharge Reports
-            </a>
+            </Link>
             <nav aria-label="Primary">
-              <a href="/">Cases</a>
+              <Link href="/" prefetch>Cases</Link>
             </nav>
           </div>
         </header>

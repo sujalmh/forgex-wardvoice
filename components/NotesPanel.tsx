@@ -1,8 +1,9 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BlockCard, type Block } from "@/components/BlockCard";
 import { RecorderWaves } from "@/components/RecorderWaves";
-import { timeAgo } from "@/components/CasesClient";
+import { TimeAgo } from "@/components/CasesClient";
 
 type KindFilter = "all" | "text" | "audio" | "image";
 
@@ -20,48 +21,69 @@ export type Recorder = {
   retry: () => void;
 };
 
-function noteMeta(b: Block): string {
-  const parts: string[] = [];
-  parts.push(b.kind === "audio" ? "Voice" : b.kind === "image" ? "Image" : "Text");
-  if (b.createdAt) parts.push(timeAgo(b.createdAt));
+export type ProcessingJob = { fileName: string };
+
+type StagedFile = { id: number; file: File; preview: string | null };
+
+function formatSize(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function kindLabel(kind: string): string {
+  return kind === "audio" ? "Voice" : kind === "image" ? "Image" : "Text";
+}
+
+function noteLabel(b: Block): string {
   const len = b.text.trim().length;
-  parts.push(len === 0 ? "Empty" : `${len} chars`);
-  return parts.join(" · ");
+  return `${kindLabel(b.kind)} · ${len === 0 ? "Empty" : `${len} chars`}`;
 }
 
 export function NotesPanel({
   blocks,
   caseId,
-  busyAudio,
-  busyImage,
+  audioJob,
+  imageJob,
   imageEnabled,
   recorder,
   onAdd,
-  onUploadFile,
-  onUploadImage,
-  onImportTxt,
+  onUploadFiles,
   onDelete,
   onMove,
 }: {
   blocks: Block[];
   caseId: string | null;
-  busyAudio: boolean;
-  busyImage: boolean;
+  audioJob: ProcessingJob | null;
+  imageJob: ProcessingJob | null;
   imageEnabled: boolean;
   recorder: Recorder;
   onAdd: () => void;
-  onUploadFile: (f: File) => void;
-  onUploadImage: (f: File) => void;
-  onImportTxt: (f: File) => void;
+  onUploadFiles: (files: File[]) => void;
   onDelete: (id: string) => void;
   onMove: (fullIndex: number, dir: -1 | 1) => void;
 }) {
   const [kind, setKind] = useState<KindFilter>("all");
   const [newestFirst, setNewestFirst] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<number | null>(null);
+  const [pending, setPending] = useState<StagedFile[]>([]);
+  const idRef = useRef(0);
   const uploadRef = useRef<HTMLInputElement | null>(null);
-  const imageRef = useRef<HTMLInputElement | null>(null);
-  const txtRef = useRef<HTMLInputElement | null>(null);
+  const pendingRef = useRef<StagedFile[]>([]);
+  pendingRef.current = pending;
+
+  useEffect(() => () => {
+    pendingRef.current.forEach((p) => {
+      if (p.preview) URL.revokeObjectURL(p.preview);
+    });
+  }, []);
+
+  // Drop selection state that points at blocks which no longer exist
+  // (e.g. after delete while a note or preview is open).
+  useEffect(() => {
+    if (openId !== null && !blocks.some((b) => b.id === openId)) setOpenId(null);
+  }, [blocks, openId]);
 
   const countOf = (k: string) => blocks.filter((b) => b.kind === k).length;
   const textCount = countOf("text");
@@ -77,6 +99,57 @@ export function NotesPanel({
     );
     return sorted;
   }, [blocks, kind, newestFirst]);
+
+  const busy = !!audioJob || !!imageJob;
+  const gallery = useMemo(() => blocks.filter((b) => b.kind === "image" && b.imagePath), [blocks]);
+  const lbIndex = lightbox === null || gallery.length === 0 ? null : lightbox % gallery.length;
+
+  useEffect(() => {
+    if (lbIndex === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightbox(null);
+      else if (e.key === "ArrowRight") setLightbox((lbIndex + 1) % gallery.length);
+      else if (e.key === "ArrowLeft") setLightbox((lbIndex - 1 + gallery.length) % gallery.length);
+    };
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [lbIndex, gallery.length]);
+
+  function openLightbox(id: string) {
+    const i = gallery.findIndex((g) => g.id === id);
+    if (i >= 0) setLightbox(i);
+  }
+
+  // Uploads are staged for review; nothing leaves the browser until Submit.
+  function stageFiles(list: FileList | null) {
+    if (!list?.length) return;
+    const next: StagedFile[] = [];
+    for (const f of Array.from(list)) {
+      if (!f.size) continue;
+      next.push({ id: ++idRef.current, file: f, preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : null });
+    }
+    if (next.length) setPending((p) => [...p, ...next]);
+  }
+
+  function dropStaged(id: number) {
+    setPending((p) => {
+      const item = p.find((x) => x.id === id);
+      if (item?.preview) URL.revokeObjectURL(item.preview);
+      return p.filter((x) => x.id !== id);
+    });
+  }
+
+  function submitStaged(id: number) {
+    const item = pending.find((p) => p.id === id);
+    if (!item || busy) return;
+    dropStaged(id);
+    onUploadFiles([item.file]);
+  }
 
   return (
     <section className="panel" aria-label="Clinical notes">
@@ -100,14 +173,14 @@ export function NotesPanel({
           {recorder.stopped ? (
             <>
               <span className="rec-state">Recorded · {recorder.seconds}s</span>
-              <button type="button" className="btn btn-sm" onClick={recorder.retry} disabled={busyAudio}>Retry</button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={busyAudio}>Submit</button>
+              <button type="button" className="btn btn-sm" onClick={recorder.retry} disabled={!!audioJob}>Retry</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={!!audioJob}>Submit</button>
             </>
           ) : recorder.paused ? (
             <>
               <span className="rec-state">Paused · {recorder.seconds}s</span>
               <button type="button" className="btn btn-sm" onClick={recorder.resume}>Resume</button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={busyAudio}>Submit</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={!!audioJob}>Submit</button>
             </>
           ) : (
             <>
@@ -123,20 +196,15 @@ export function NotesPanel({
         </div>
       ) : (
         <div className="notes-actions">
-          <button type="button" className="btn" onClick={recorder.start} disabled={busyAudio}>
+          <button type="button" className="btn" onClick={recorder.start} disabled={!!audioJob}>
             Dictate
           </button>
           <button type="button" className="btn" onClick={onAdd}>
             + Note
           </button>
-          <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busyAudio}>
+          <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busy}>
             Upload
           </button>
-          {imageEnabled && (
-            <button type="button" className="btn" onClick={() => imageRef.current?.click()} disabled={busyImage}>
-              Image
-            </button>
-          )}
         </div>
       )}
       <div className="notes-sub-actions">
@@ -154,55 +222,53 @@ export function NotesPanel({
             </button>
           ))}
         </div>
-        <button type="button" className="link-btn" onClick={() => txtRef.current?.click()}>
-          Import .txt
-        </button>
       </div>
       <input
         ref={uploadRef}
         type="file"
-        accept=".mp3,.wav,.ogg,.webm"
+        accept={imageEnabled ? ".mp3,.wav,.ogg,.webm,.jpg,.jpeg,.png,.webp,.txt" : ".mp3,.wav,.ogg,.webm,.txt"}
+        multiple
         hidden
         aria-hidden="true"
         tabIndex={-1}
         onChange={(e) => {
-          if (e.target.files?.[0]) onUploadFile(e.target.files[0]);
+          stageFiles(e.target.files);
           e.target.value = "";
         }}
       />
-      {imageEnabled && (
-        <input
-          ref={imageRef}
-          type="file"
-          accept=".jpg,.jpeg,.png,.webp"
-          hidden
-          aria-hidden="true"
-          tabIndex={-1}
-          onChange={(e) => {
-            if (e.target.files?.[0]) onUploadImage(e.target.files[0]);
-            e.target.value = "";
-          }}
-        />
+      {pending.length > 0 && (
+        <div className="pending-list" aria-label="Attachments to review">
+          {pending.map((p) => (
+            <div key={p.id} className="pending-row">
+              {p.preview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="pending-thumb" src={p.preview} alt="" />
+              ) : (
+                <span className={`kind-chip${p.file.type.startsWith("audio/") ? " kind-audio" : ""}`} aria-hidden="true">
+                  {p.file.type.startsWith("audio/") ? "VOICE" : "FILE"}
+                </span>
+              )}
+              <span className="pending-main">
+                <span className="note-title">{p.file.name || "unnamed"}</span>
+                <span className="note-meta">{formatSize(p.file.size)}</span>
+              </span>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => submitStaged(p.id)} disabled={busy}>
+                Submit
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => dropStaged(p.id)} aria-label={`Remove ${p.file.name || "unnamed"}`}>
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
       )}
-      <input
-        ref={txtRef}
-        type="file"
-        accept=".txt"
-        hidden
-        aria-hidden="true"
-        tabIndex={-1}
-        onChange={(e) => {
-          if (e.target.files?.[0]) onImportTxt(e.target.files[0]);
-          e.target.value = "";
-        }}
-      />
 
       <div className="notes-scroll">
-        {busyAudio && <p className="muted" style={{ margin: "2px 0 6px" }}>Transcribing with medical dictation…</p>}
-        {busyImage && <p className="muted" style={{ margin: "2px 0 6px" }}>Reading image…</p>}
+        {audioJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Transcribing {audioJob.fileName} with medical dictation…</p>}
+        {imageJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Reading {imageJob.fileName}… extracting text + document context…</p>}
         {blocks.length === 0 ? (
           <div className="notes-empty">
-            No notes yet. Dictate, write a note, or upload audio or a .txt file to begin.
+            No notes yet. Dictate, write a note, or upload files to begin.
           </div>
         ) : visible.length === 0 ? (
           <div className="notes-empty">
@@ -215,31 +281,48 @@ export function NotesPanel({
             const preview = b.text.trim().replace(/\s+/g, " ");
             return (
               <div key={b.id} className="note-row" data-open={open}>
-                <button
-                  type="button"
-                  className="note-head"
-                  aria-expanded={open}
-                  onClick={() => setOpenId(open ? null : b.id)}
-                  aria-label={`${b.title}, ${noteMeta(b)}${open ? ", collapse" : ", expand"}`}
-                >
-                  <span className={`kind-chip kind-${b.kind}`} aria-hidden="true">
-                    {b.kind === "audio" ? "VOICE" : b.kind === "image" ? "IMAGE" : "TEXT"}
-                  </span>
-                  <span className="note-head-main">
-                    <span className="note-title">{b.title}</span>
-                    <span className="note-meta">{noteMeta(b)}</span>
-                    {!open && preview && <span className="note-preview">{preview}</span>}
-                  </span>
-                  <span className="note-chev" aria-hidden="true">›</span>
-                </button>
+                <div className="note-head-wrap">
+                  {b.kind === "image" && b.imagePath && caseId && (
+                    <button type="button" className="thumb-btn" onClick={() => openLightbox(b.id)} aria-label={`Preview ${b.title}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/api/cases/${caseId}/images/${b.imagePath}`} alt="" loading="lazy" decoding="async" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="note-head"
+                    aria-expanded={open}
+                    onClick={() => setOpenId(open ? null : b.id)}
+                    aria-label={`${b.title}, ${noteLabel(b)}${open ? ", collapse" : ", expand"}`}
+                  >
+                    <span className="note-head-main">
+                      <span className="note-title">{b.title}</span>
+                      <span className="note-meta">
+                        {kindLabel(b.kind)}
+                        {b.createdAt ? (
+                          <>
+                            {" · "}
+                            <TimeAgo iso={b.createdAt} />
+                          </>
+                        ) : null}
+                        {" · "}
+                        {b.text.trim().length === 0 ? "Empty" : `${b.text.trim().length} chars`}
+                      </span>
+                      {!open && preview && <span className="note-preview">{preview}</span>}
+                    </span>
+                    <span className="note-chev" aria-hidden="true">›</span>
+                  </button>
+                </div>
                 {open && (
                   <div className="note-editor">
                     <BlockCard
+                      key={b.id}
                       caseId={caseId ?? ""}
                       block={b}
                       first={fullIndex <= 0}
                       last={fullIndex >= blocks.length - 1}
                       onMove={(d) => onMove(fullIndex, d)}
+                      onPreview={() => openLightbox(b.id)}
                       onDelete={() => {
                         setOpenId(null);
                         onDelete(b.id);
@@ -252,6 +335,47 @@ export function NotesPanel({
           })
         )}
       </div>
+      {lbIndex !== null &&
+        createPortal(
+          <div className="lb-backdrop" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image preview ${gallery[lbIndex].title}`}>
+            <span className="lb-count" aria-hidden="true">{lbIndex + 1} of {gallery.length}</span>
+            <button type="button" className="lb-x" onClick={() => setLightbox(null)} aria-label="Close preview">✕</button>
+            {gallery.length > 1 && (
+              <button
+                type="button"
+                className="lb-nav"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightbox((lbIndex - 1 + gallery.length) % gallery.length);
+                }}
+                aria-label="Previous image"
+              >
+                ‹
+              </button>
+            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              className="lb-img"
+              src={`/api/cases/${caseId}/images/${gallery[lbIndex].imagePath}`}
+              alt={gallery[lbIndex].title}
+              onClick={(e) => e.stopPropagation()}
+            />
+            {gallery.length > 1 && (
+              <button
+                type="button"
+                className="lb-nav"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightbox((lbIndex + 1) % gallery.length);
+                }}
+                aria-label="Next image"
+              >
+                ›
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

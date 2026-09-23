@@ -42,7 +42,7 @@ export function VisionTestClient({ models }: { models: string[] }) {
     <div className="container">
       <h1>Vision model test</h1>
       <p className="muted">
-        Upload an image, pick a model, and view the raw transcription. This calls the live model and uses credits.
+        Upload an image, pick a model, and view the production OCR output (document type + summary with structured labeled items and confidence). This calls the live model and uses credits.
       </p>
 
       {models.length === 0 && <p className="banner banner-error">Could not load models from the provider.</p>}

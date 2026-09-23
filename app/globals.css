@@ -223,14 +223,18 @@ body {
   grid-template-areas: "top" "side" "sections";
   gap: 14px; padding-top: 14px; align-items: start;
 }
+/* Pass-through on mobile so top/side/sections keep their stacked order. */
+.review-main { display: contents; }
 .review-top { grid-area: top; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; align-content: start; }
 .review-side { grid-area: side; min-width: 0; }
 .review-sections { grid-area: sections; min-width: 0; }
 @media (min-width: 1024px) {
   .review-grid {
     grid-template-columns: minmax(0, 1fr) 360px;
-    grid-template-areas: "top side" "sections side";
+    grid-template-areas: "main side";
   }
+  /* Left column owns progress + sections, so notes growth never moves them. */
+  .review-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; grid-area: main; }
   .review-side { position: sticky; top: calc(var(--topbar-h) + 62px); max-height: calc(100dvh - var(--topbar-h) - 76px); display: flex; }
   .review-side .panel { display: flex; flex-direction: column; min-height: 0; width: 100%; }
   .review-side .notes-scroll { overflow-y: auto; min-height: 0; max-height: none; }
@@ -305,7 +309,21 @@ body {
 .rec-wave-bar:nth-child(3n) { opacity: 0.75; }
 .rec-wave-bar:nth-child(3n+1) { opacity: 0.9; }
 
-.note-image { width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.note-head-wrap { display: flex; align-items: center; gap: 8px; padding-left: 10px; }
+.note-head-wrap .note-head { flex: 1; min-width: 0; padding-left: 2px; }
+.pending-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 14px 10px; }
+.pending-row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); padding: 6px 8px; }
+.pending-thumb { flex: none; width: 40px; height: 40px; object-fit: cover; border-radius: 5px; border: 1px solid var(--line); }
+.pending-main { flex: 1; min-width: 0; }
+.thumb-btn { flex: none; border: 1px solid var(--line); border-radius: 6px; padding: 0; background: var(--surface-2); cursor: zoom-in; }
+.thumb-btn img { display: block; width: 44px; height: 44px; object-fit: cover; border-radius: 5px; }
+.thumb-btn-lg img { width: 96px; height: 96px; }
+.lb-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(23, 36, 47, 0.85); display: flex; align-items: center; justify-content: center; gap: 10px; padding: 20px; }
+.lb-img { max-width: min(92vw, 900px); max-height: 82dvh; border-radius: 8px; background: #fff; }
+.lb-count { position: absolute; top: 14px; left: 18px; color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lb-x { position: absolute; top: 10px; right: 14px; border: none; background: none; color: #fff; font-size: 20px; cursor: pointer; padding: 6px; }
+.lb-nav { flex: none; border: none; background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 26px; line-height: 1; border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+.lb-nav:hover { background: rgba(255, 255, 255, 0.28); }
 .notes-sub-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 14px 10px; }
 .link-btn { border: none; background: none; color: var(--accent); font-size: 12.5px; font-weight: 700; cursor: pointer; padding: 6px 2px; font-family: inherit; white-space: nowrap; }
 .link-btn:hover { color: var(--accent-dark); text-decoration: underline; }

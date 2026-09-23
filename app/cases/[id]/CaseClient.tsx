@@ -1,13 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Block } from "@/components/BlockCard";
-import { NotesPanel } from "@/components/NotesPanel";
+import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
 import { OverflowMenu } from "@/components/OverflowMenu";
 import { useRecorder } from "@/components/useRecorder";
-import { timeAgo } from "@/components/CasesClient";
+import { TimeAgo } from "@/components/CasesClient";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
 import type { TemplateDefinition } from "@/lib/templates/registry";
 
@@ -70,8 +71,9 @@ export function CaseClient({
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
-  const [busyAudio, setBusyAudio] = useState(false);
-  const [busyImage, setBusyImage] = useState(false);
+  const [audioJob, setAudioJob] = useState<ProcessingJob | null>(null);
+  const [imageJob, setImageJob] = useState<ProcessingJob | null>(null);
+  const busyAudio = audioJob !== null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.createdAt : null);
@@ -141,7 +143,7 @@ export function CaseClient({
 
   async function postAudio(file: File) {
     setError("");
-    setBusyAudio(true);
+    setAudioJob({ fileName: file.name || "audio" });
     try {
       const cid = await ensureCase();
       const fd = new FormData();
@@ -153,13 +155,13 @@ export function CaseClient({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Transcription failed");
     } finally {
-      setBusyAudio(false);
+      setAudioJob(null);
     }
   }
 
   async function postImage(file: File) {
     setError("");
-    setBusyImage(true);
+    setImageJob({ fileName: file.name || "image" });
     try {
       const cid = await ensureCase();
       const fd = new FormData();
@@ -171,7 +173,31 @@ export function CaseClient({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Image OCR failed");
     } finally {
-      setBusyImage(false);
+      setImageJob(null);
+    }
+  }
+
+  const AUDIO_EXTS = new Set([".mp3", ".wav", ".ogg", ".webm"]);
+  const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+
+  // Single upload entry: route each file to transcription or OCR by type.
+  async function postFiles(files: File[]) {
+    const targets = files.filter((f) => f.size > 0);
+    if (targets.length === 0) return;
+    for (const f of targets) {
+      const ext = `.${(f.name.split(".").pop() ?? "").toLowerCase()}`;
+      if (AUDIO_EXTS.has(ext)) await postAudio(f);
+      else if (IMAGE_EXTS.has(ext)) {
+        if (!imageEnabled) {
+          setError("Image OCR is not configured");
+          continue;
+        }
+        await postImage(f);
+      } else if (ext === ".txt") {
+        await importTxt(f);
+      } else {
+        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (mp3, wav, ogg, webm), image (jpg, png, webp), or .txt.`);
+      }
     }
   }
 
@@ -292,7 +318,9 @@ export function CaseClient({
       const a = document.createElement("a");
       a.href = url;
       a.download = `${title.trim() || "discharge-report"}.pdf`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       URL.revokeObjectURL(url);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Export failed");
@@ -344,17 +372,20 @@ export function CaseClient({
     }
   }
 
-  const counts = { needs: 0, todo: 0, approved: 0 };
-  for (const f of template.fields) {
-    const s = rowStatus(approvals[f.key] === true, draft[f.key]);
-    counts[s]++;
-  }
+  const counts = useMemo(() => {
+    const c = { needs: 0, todo: 0, approved: 0 };
+    for (const f of template.fields) {
+      c[rowStatus(approvals[f.key] === true, draft[f.key])]++;
+    }
+    return c;
+  }, [template, approvals, draft]);
   const approvedCount = counts.approved;
   const completion = Math.round((approvedCount / template.fields.length) * 100);
-  const dirty =
-    report &&
-    (JSON.stringify(draft) !== JSON.stringify(report.data) ||
-      JSON.stringify(approvals) !== JSON.stringify(report.approvals ?? {}));
+  const draftJson = JSON.stringify(draft);
+  const approvalsJson = JSON.stringify(approvals);
+  const reportDataJson = report ? JSON.stringify(report.data) : null;
+  const reportApprovalsJson = report ? JSON.stringify(report.approvals ?? {}) : null;
+  const dirty = !!report && (draftJson !== reportDataJson || approvalsJson !== reportApprovalsJson);
   const nextKey = template.fields.find((f) => approvals[f.key] !== true)?.key ?? null;
   const nextField = nextKey ? template.fields.find((f) => f.key === nextKey)! : null;
   const openField = openKey ? template.fields.find((f) => f.key === openKey) ?? null : null;
@@ -364,10 +395,14 @@ export function CaseClient({
   const hasText = blocks.some((b) => b.text.trim());
   const finalized = status === "finalized";
 
-  const filteredFields = template.fields.filter((f) => {
-    if (secFilter === "all") return true;
-    return rowStatus(approvals[f.key] === true, draft[f.key]) === secFilter;
-  });
+  const filteredFields = useMemo(
+    () =>
+      template.fields.filter((f) => {
+        if (secFilter === "all") return true;
+        return rowStatus(approvals[f.key] === true, draft[f.key]) === secFilter;
+      }),
+    [template, approvals, draft, secFilter]
+  );
 
   function approveAndNext(key: string) {
     setApprovals((a) => ({ ...a, [key]: true }));
@@ -405,7 +440,7 @@ export function CaseClient({
       <div className="screen-only">
         <div className="review-bar">
           <div className="review-bar-inner">
-            <a href="/" className="back-link" aria-label="Back to all cases">‹ Cases</a>
+            <Link href="/" className="back-link" aria-label="Back to all cases">‹ Cases</Link>
             <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
             {caseId && titleDirty && (
               <button type="button" className="btn btn-sm" onClick={saveTitle} disabled={savingTitle}>
@@ -423,7 +458,9 @@ export function CaseClient({
               ) : dirty ? (
                 <><span className="dot" style={{ background: "var(--amber-dot)" }} aria-hidden="true" /> Unsaved changes</>
               ) : savedAt ? (
-                <span className="hide-sm">Saved {timeAgo(savedAt)}</span>
+                <span className="hide-sm">
+                  Saved <TimeAgo iso={savedAt} />
+                </span>
               ) : null}
             </span>
             <div className="review-actions">
@@ -467,6 +504,7 @@ export function CaseClient({
           {mic.error && <p className="banner banner-error" role="alert">{mic.error}</p>}
 
           <div className="review-grid">
+            <div className="review-main">
             <div className="review-top">
               {report ? (
                 <section className="panel" aria-label="Review progress">
@@ -543,23 +581,6 @@ export function CaseClient({
               </div>
             </div>
 
-            <aside className="review-side" aria-label="Notes column">
-              <NotesPanel
-                blocks={blocks}
-                caseId={caseId}
-                busyAudio={busyAudio}
-                busyImage={busyImage}
-                imageEnabled={imageEnabled}
-                recorder={mic}
-                onAdd={addText}
-                onUploadFile={postAudio}
-                onUploadImage={postImage}
-                onImportTxt={importTxt}
-                onDelete={removeBlock}
-                onMove={moveBlock}
-              />
-            </aside>
-
             <section className="panel review-sections" aria-label="Report sections">
               <div className="panel-head">
                 <h2>Report sections{report ? ` · ${template.fields.length}` : ""}</h2>
@@ -612,6 +633,21 @@ export function CaseClient({
                 )}
               </div>
             </section>
+            </div>
+            <aside className="review-side" aria-label="Notes column">
+              <NotesPanel
+                blocks={blocks}
+                caseId={caseId}
+                audioJob={audioJob}
+                imageJob={imageJob}
+                imageEnabled={imageEnabled}
+                recorder={mic}
+                onAdd={addText}
+                onUploadFiles={postFiles}
+                onDelete={removeBlock}
+                onMove={moveBlock}
+              />
+            </aside>
           </div>
         </div>
       </div>
