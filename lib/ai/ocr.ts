@@ -6,16 +6,13 @@ export function imageOcrEnabled(): boolean {
   return config.imageOcrProvider !== "" && config.imageOcrModel !== "";
 }
 
-// Shared medical-transcription rules for both vision paths: raw model
-// comparison (vision-test) and production OCR (image blocks).
+// Shared medical-transcription rules for both vision paths: the vision-test
+// page and production OCR (image blocks) run the same pipeline.
 const MEDICAL_RULES =
   "You are an expert medical transcriptionist reading a photographed clinical document, often in a doctor's handwriting. Transcribe the text exactly as written, including medical abbreviations, drug names, strengths, and dose notations (for example 1-0-1, 5% DNS). Preserve line breaks, headings, lists, and table rows. Never summarize, translate, correct, complete, or infer missing content. If a character or word is illegible, write [illegible] instead of guessing. Never invent labs, medicines, doses, dates, or names.";
 
-// Raw transcription for the vision-test page.
-const SYSTEM_PROMPT = `${MEDICAL_RULES} Return only the transcription, with no commentary.`;
-
-// Production OCR: same rules + main-page focus + per-unit confidence JSON so
-// report generation has context. Annotation deferred: optional note per unit.
+// Production OCR prompt: rules + main-page focus + per-unit confidence JSON
+// so report generation has context. Annotation deferred: optional note/unit.
 const OCR_SYSTEM_PROMPT =
   `${MEDICAL_RULES} Identify the single main in-focus page filling most of the frame and transcribe ONLY that page. Ignore folded-over sheets, background pages, desk, hands, and staples. Split the transcription into extraction units (one per visual line, row, or box). For each unit estimate confidence 0.0-1.0 (1.0 printed and clear, 0.7-0.9 legible handwriting, below 0.5 a guess or partly illegible). Output ONLY a JSON object {"units": [{"text": string, "confidence": number}]} with confidence rounded to 2 decimals.`;
 
@@ -62,21 +59,34 @@ function visionClient(apiKey: string, baseURL: string | undefined, sessionId?: s
   });
 }
 
-async function transcribe(
+// Single OCR pipeline shared by image blocks and the vision-test page: same
+// prompt, same per-unit confidence format. Only the model (and creds) differ,
+// so the test page shows exactly what production would store for that model.
+export async function ocrImage(image: Buffer, mimeType: string, sessionId?: string): Promise<string> {
+  if (config.imageOcrProvider !== "openai") throw new Error("Image OCR provider is not configured");
+  return ocrWithModel(
+    config.imageOcrModel,
+    image,
+    mimeType,
+    config.imageOcrApiKey || config.llmApiKey,
+    config.imageOcrBaseUrl || config.llmBaseUrl,
+    sessionId
+  );
+}
+
+async function ocrWithModel(
   model: string,
   image: Buffer,
   mimeType: string,
   apiKey: string,
   baseURL: string | undefined,
-  system: string,
-  sessionId?: string,
-  json = false
+  sessionId?: string
 ): Promise<string> {
   const mime = mimeType.split(";")[0].trim().toLowerCase();
   const res = await visionClient(apiKey, baseURL, sessionId).chat.completions.create({
     model,
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: OCR_SYSTEM_PROMPT },
       {
         role: "user",
         content: [
@@ -85,23 +95,9 @@ async function transcribe(
         ],
       },
     ],
-    ...(json ? { response_format: { type: "json_object" as const } } : {}),
+    response_format: { type: "json_object" },
   });
-  return res.choices[0]?.message?.content ?? "";
-}
-
-export async function ocrImage(image: Buffer, mimeType: string, sessionId?: string): Promise<string> {
-  if (config.imageOcrProvider !== "openai") throw new Error("Image OCR provider is not configured");
-  const raw = await transcribe(
-    config.imageOcrModel,
-    image,
-    mimeType,
-    config.imageOcrApiKey || config.llmApiKey,
-    config.imageOcrBaseUrl || config.llmBaseUrl,
-    OCR_SYSTEM_PROMPT,
-    sessionId,
-    true
-  );
+  const raw = res.choices[0]?.message?.content ?? "";
   try {
     const parsed = OcrJson.parse(JSON.parse(stripFences(raw)));
     const lines = parsed.units
@@ -124,5 +120,5 @@ export async function listModels(): Promise<string[]> {
 }
 
 export function testVisionModel(model: string, image: Buffer, mimeType: string, sessionId: string): Promise<string> {
-  return transcribe(model, image, mimeType, config.llmApiKey, config.llmBaseUrl, SYSTEM_PROMPT, sessionId);
+  return ocrWithModel(model, image, mimeType, config.llmApiKey, config.llmBaseUrl, sessionId);
 }
