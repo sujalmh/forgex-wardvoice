@@ -1,7 +1,7 @@
 import type { TemplateDefinition } from "./registry";
 
 export const SYSTEM_PROMPT =
-  "You extract an English hospital DISCHARGE SUMMARY from case notes. Output only JSON matching the schema. Use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. Image notes mark each OCR section as ## Heading [confidence: 0.00-1.00]: weigh high-confidence sections normally, treat sections below 0.50 as uncertain and use null when only such sections support a field. Never copy the headers, tags, or // notes into the output.";
+  "You extract an English hospital DISCHARGE SUMMARY from case notes. Output only JSON matching the schema. Use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. Image notes are structured OCR sections marked ## Heading [confidence: 0.00-1.00] with labeled item lines 'Label: value [confidence: 0.00-1.00]': weigh high-confidence items normally, treat items below 0.50 as uncertain and use null when only such items support a field. Never copy the headers, labels, tags, or // notes into the output.";
 
 const HINTS: Record<string, string> = {
   department: "e.g. DEPARTMENT OF CARDIOLOGY. Null if unknown.",
@@ -32,5 +32,5 @@ export function buildUserPrompt(t: TemplateDefinition, scratchpadText: string): 
   const keys = t.fields
     .map((f) => `"${f.key}": string | null  // ${f.label}${HINTS[f.key] ? ` — ${HINTS[f.key]}` : ""}`)
     .join("\n");
-  return `Template ${t.id} v${t.version}. Return ONLY a JSON object with exactly these keys:\n${keys}\n\nRules: use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. OCR sections headed ## ... [confidence: x.xx] carry section confidence (below 0.50 is uncertain); never copy headers or tags into values.\n\nScratchpad:\n${scratchpadText}`;
+  return `Template ${t.id} v${t.version}. Return ONLY a JSON object with exactly these keys:\n${keys}\n\nRules: use null for missing info. Never invent labs, medicines, doses, dates, or names. Keep values concise and clinical. OCR items 'Label: value [confidence: x.xx]' carry item confidence (below 0.50 is uncertain); never copy labels, headers, or tags into values.\n\nScratchpad:\n${scratchpadText}`;
 }
