@@ -153,13 +153,20 @@ async function ocrWithModel(
   }
 }
 
-// The Go /models endpoint carries no modality metadata, so the vision test
-// page lists every available model and lets the tester pick.
+// Vision-test offers only the configured models (default first), not the
+// full provider list, so testers compare the default against the fallback.
+export function listVisionTestModels(): string[] {
+  return config.visionTestModels;
+}
+
+// The Go /models endpoint carries no modality metadata, so production OCR
+// uses the configured model while the vision test page uses the short list.
 export async function listModels(): Promise<string[]> {
   const res = await visionClient(config.llmApiKey, config.llmBaseUrl).models.list();
   return res.data.map((m) => m.id).sort();
 }
 
 export function testVisionModel(model: string, image: Buffer, mimeType: string, sessionId: string): Promise<string> {
+  if (!config.visionTestModels.includes(model)) throw new Error("Vision test is limited to the listed models.");
   return ocrWithModel(model, image, mimeType, config.llmApiKey, config.llmBaseUrl, sessionId);
 }

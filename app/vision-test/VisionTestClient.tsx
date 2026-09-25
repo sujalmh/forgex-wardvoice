@@ -69,11 +69,14 @@ export function VisionTestClient({ models }: { models: string[] }) {
           )}
 
           <label className="eyebrow" htmlFor="vision-model" style={{ display: "block", marginTop: 14 }}>Model</label>
-          <select id="vision-model" className="select" value={model} onChange={(e) => setModel(e.target.value)}>
-            {models.map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <select id="vision-model" className="select" value={model} onChange={(e) => setModel(e.target.value)}>
+              {models.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            <span className="muted">use default.</span>
+          </div>
 
           <div style={{ marginTop: 14 }}>
             <button type="button" className="btn btn-primary" onClick={run} disabled={!file || !model || busy}>

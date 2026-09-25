@@ -36,6 +36,12 @@ export const config = {
   get imageOcrBaseUrl() {
     return process.env.IMAGE_OCR_BASE_URL || undefined;
   },
+  get visionTestModels() {
+    return optional("VISION_TEST_MODELS", "deepseek-v4-flash-vision-exp,mimo-v2.6-flash")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  },
   get uploadDir() {
     return optional("UPLOAD_DIR", "./uploads");
   },
