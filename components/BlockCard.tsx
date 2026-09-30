@@ -19,6 +19,7 @@ export function BlockCard({
   onMove,
   onDelete,
   onPreview,
+  onSave,
   first,
   last,
 }: {
@@ -27,6 +28,7 @@ export function BlockCard({
   onMove: (dir: -1 | 1) => void;
   onDelete: () => void;
   onPreview: () => void;
+  onSave: (patch: { title: string; text: string }) => void;
   first: boolean;
   last: boolean;
 }) {
@@ -37,13 +39,15 @@ export function BlockCard({
   const [failed, setFailed] = useState(false);
   const dirty = title !== base.title || text !== base.text;
 
-  // Resync when a different block is shown in this editor slot.
+  // Resync when a different block lands in this slot or the saved values
+  // change underneath us. New prop values only ever come from this editor's
+  // own save (echoed back via the parent), so in-progress edits are safe.
   useEffect(() => {
     setTitle(block.title);
     setText(block.text);
     setBase({ title: block.title, text: block.text });
     setFailed(false);
-  }, [block.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [block.id, block.title, block.text]);
 
   async function save() {
     if (!dirty || saving) return;
@@ -57,6 +61,9 @@ export function BlockCard({
       });
       if (!res.ok) throw new Error();
       setBase({ title, text });
+      // Push the saved values up so the collapsed row (preview, char count,
+      // title) reflects them without needing a refresh.
+      onSave({ title, text });
     } catch {
       setFailed(true);
     } finally {

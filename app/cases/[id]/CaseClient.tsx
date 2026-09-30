@@ -56,6 +56,7 @@ export function CaseClient({
 }) {
   const router = useRouter();
   const [caseId, setCaseId] = useState(id);
+  const caseIdRef = useRef(id);
   const creating = useRef<Promise<string> | null>(null);
   const [title, setTitle] = useState(initialTitle);
   const [titleBase, setTitleBase] = useState(initialTitle);
@@ -103,8 +104,12 @@ export function CaseClient({
   }
 
   // No DB row exists until the first real input; creation is lazy and deduped.
+  // Navigation stays out of here on purpose: replacing /cases/new mid-flight
+  // remounts this component with a server-fetched (still empty) block list,
+  // wiping the just-transcribed note from view until refresh. Callers navigate
+  // via syncUrl only after their block is stored.
   async function ensureCase(): Promise<string> {
-    if (caseId) return caseId;
+    if (caseIdRef.current) return caseIdRef.current;
     if (!creating.current) {
       creating.current = (async () => {
         const res = await fetch("/api/cases", {
@@ -114,14 +119,23 @@ export function CaseClient({
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Could not create case");
+        caseIdRef.current = json.id as string;
         setCaseId(json.id);
-        router.replace(`/cases/${json.id}`);
         return json.id as string;
       })().finally(() => {
         creating.current = null;
       });
     }
     return creating.current;
+  }
+
+  // After the first block lands, move from /cases/new to the real URL. The
+  // server fetch for the new URL then includes the block, so the remount
+  // shows it instead of dropping it.
+  function syncUrl(cid: string) {
+    if (typeof window !== "undefined" && window.location.pathname.endsWith("/cases/new")) {
+      router.replace(`/cases/${cid}`);
+    }
   }
 
   async function addText() {
@@ -136,6 +150,7 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Could not add note");
       setBlocks((b) => [...b, json]);
+      syncUrl(cid);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add note");
     }
@@ -152,6 +167,7 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Transcription failed");
       setBlocks((b) => [...b, json]);
+      syncUrl(cid);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Transcription failed");
     } finally {
@@ -170,6 +186,7 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Image OCR failed");
       setBlocks((b) => [...b, json]);
+      syncUrl(cid);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Image OCR failed");
     } finally {
@@ -213,6 +230,7 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Import failed");
       setBlocks((b) => [...b, json]);
+      syncUrl(cid);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Import failed");
     }
@@ -223,19 +241,37 @@ export function CaseClient({
     await fetch(`/api/blocks/${blockId}`, { method: "DELETE" }).catch(() => setError("Delete failed on server; reload to confirm"));
   }
 
+  // A note save only touched the editor's local copy; mirror it into the
+  // list state so the collapsed row shows the new title/preview immediately.
+  function saveBlock(blockId: string, patch: { title: string; text: string }) {
+    setBlocks((prev) => prev.map((x) => (x.id === blockId ? { ...x, ...patch } : x)));
+  }
+
   async function moveBlock(index: number, dir: -1 | 1) {
-    const j = index + dir;
-    if (j < 0 || j >= blocks.length) return;
-    const next = [...blocks];
-    [next[index], next[j]] = [next[j], next[index]];
-    setBlocks(next);
-    await Promise.all([next[index], next[j]].map((b, k) =>
-      fetch(`/api/blocks/${b.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ position: index + (k === 0 ? 0 : dir) }),
-      })
-    )).catch(() => setError("Reorder failed to save; reload to confirm"));
+    // Functional update: the index prop can be stale after rapid reorders.
+    const moved: { pair: { b0: Block; b1: Block; i: number } | null } = { pair: null };
+    setBlocks((prev) => {
+      const j = index + dir;
+      if (j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[j]] = [next[j], next[index]];
+      moved.pair = { b0: next[index], b1: next[j], i: index };
+      return next;
+    });
+    if (!moved.pair) return;
+    const { b0, b1, i } = moved.pair;
+    await Promise.all(
+      [
+        { b: b0, position: i },
+        { b: b1, position: i + dir },
+      ].map(({ b, position }) =>
+        fetch(`/api/blocks/${b.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ position }),
+        })
+      )
+    ).catch(() => setError("Reorder failed to save; reload to confirm"));
   }
 
   async function generate() {
@@ -646,6 +682,7 @@ export function CaseClient({
                 onUploadFiles={postFiles}
                 onDelete={removeBlock}
                 onMove={moveBlock}
+                onSaveBlock={saveBlock}
               />
             </aside>
           </div>

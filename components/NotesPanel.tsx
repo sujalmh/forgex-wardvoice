@@ -51,6 +51,7 @@ export function NotesPanel({
   onUploadFiles,
   onDelete,
   onMove,
+  onSaveBlock,
 }: {
   blocks: Block[];
   caseId: string | null;
@@ -62,6 +63,7 @@ export function NotesPanel({
   onUploadFiles: (files: File[]) => void;
   onDelete: (id: string) => void;
   onMove: (fullIndex: number, dir: -1 | 1) => void;
+  onSaveBlock: (id: string, patch: { title: string; text: string }) => void;
 }) {
   const [kind, setKind] = useState<KindFilter>("all");
   const [newestFirst, setNewestFirst] = useState(false);
@@ -323,6 +325,7 @@ export function NotesPanel({
                       last={fullIndex >= blocks.length - 1}
                       onMove={(d) => onMove(fullIndex, d)}
                       onPreview={() => openLightbox(b.id)}
+                      onSave={(patch) => onSaveBlock(b.id, patch)}
                       onDelete={() => {
                         setOpenId(null);
                         onDelete(b.id);

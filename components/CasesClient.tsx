@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export type CaseSummary = {
   id: string;
@@ -53,9 +54,38 @@ function statusPill(status: string): { text: string; cls: string } {
 }
 
 export function CasesClient({ cases }: { cases: CaseSummary[] }) {
+  const router = useRouter();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [sort, setSort] = useState<SortKey>("updated-desc");
+
+  // Back/forward restores the router-cached list without refetching, so
+  // revalidate whenever this view is restored or refocused. Server props
+  // stay the source of truth; search/filter/sort state is preserved.
+  useEffect(() => {
+    const refresh = () => router.refresh();
+    // Remounts can replay a cached payload (e.g. back/forward), so
+    // revalidate once on mount too. Prop-driven render means no loop:
+    // this effect only depends on the stable router instance.
+    refresh();
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) refresh();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const onPopState = () => refresh();
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [router]);
 
   const attentionCount = cases.filter((c) => c.needsAttention).length;
   const countOf = (status: string) => cases.filter((c) => c.status === status).length;
