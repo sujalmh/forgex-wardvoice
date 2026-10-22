@@ -175,18 +175,45 @@ export function CaseClient({
     }
   }
 
+  async function uploadImageBlob(blob: Blob, filename: string) {
+    const cid = await ensureCase();
+    const fd = new FormData();
+    fd.append("image", blob, filename);
+    const res = await fetch(`/api/cases/${cid}/blocks/image`, { method: "POST", body: fd });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "Image OCR failed");
+    setBlocks((b) => [...b, json]);
+    syncUrl(cid);
+  }
+
   async function postImage(file: File) {
     setError("");
     setImageJob({ fileName: file.name || "image" });
     try {
-      const cid = await ensureCase();
-      const fd = new FormData();
-      fd.append("image", file);
-      const res = await fetch(`/api/cases/${cid}/blocks/image`, { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Image OCR failed");
-      setBlocks((b) => [...b, json]);
-      syncUrl(cid);
+      await uploadImageBlob(file, file.name || "image.png");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Image OCR failed");
+    } finally {
+      setImageJob(null);
+    }
+  }
+
+  // PDFs never reach the server: pages are rendered in the browser and each
+  // page goes through the normal image OCR endpoint as its own block.
+  async function postPdf(file: File) {
+    setError("");
+    try {
+      const { renderPdfPages } = await import("@/lib/pdf-pages");
+      const pages = await renderPdfPages(file, (done, total) =>
+        setImageJob({ fileName: `${file.name} · rendering page ${done}/${total}` })
+      );
+      // Previews are only used by vision-test; nothing here displays them.
+      pages.forEach((p) => URL.revokeObjectURL(p.preview));
+      const base = file.name.replace(/\.pdf$/i, "") || "pdf";
+      for (let i = 0; i < pages.length; i++) {
+        setImageJob({ fileName: `${file.name} · page ${i + 1}/${pages.length}` });
+        await uploadImageBlob(pages[i].blob, `${base}-p${i + 1}.png`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Image OCR failed");
     } finally {
@@ -212,8 +239,14 @@ export function CaseClient({
         await postImage(f);
       } else if (ext === ".txt") {
         await importTxt(f);
+      } else if (ext === ".pdf") {
+        if (!imageEnabled) {
+          setError("Image OCR is not configured");
+          continue;
+        }
+        await postPdf(f);
       } else {
-        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (wav, mp3, ogg, m4a, flac), image (jpg, png, webp), or .txt.`);
+        setError(`Unsupported file type: ${f.name || "unnamed"}. Use audio (wav, mp3, ogg, m4a, flac), image (jpg, png, webp), pdf, or .txt.`);
       }
     }
   }

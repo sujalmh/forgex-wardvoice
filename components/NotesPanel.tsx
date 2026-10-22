@@ -228,7 +228,7 @@ export function NotesPanel({
       <input
         ref={uploadRef}
         type="file"
-        accept={imageEnabled ? ".mp3,.wav,.ogg,.m4a,.mp4,.flac,.jpg,.jpeg,.png,.webp,.txt" : ".mp3,.wav,.ogg,.m4a,.mp4,.flac,.txt"}
+        accept={imageEnabled ? ".mp3,.wav,.ogg,.m4a,.mp4,.flac,.jpg,.jpeg,.png,.webp,.pdf,.txt" : ".mp3,.wav,.ogg,.m4a,.mp4,.flac,.txt"}
         multiple
         hidden
         aria-hidden="true"
@@ -247,7 +247,7 @@ export function NotesPanel({
                 <img className="pending-thumb" src={p.preview} alt="" />
               ) : (
                 <span className={`kind-chip${p.file.type.startsWith("audio/") ? " kind-audio" : ""}`} aria-hidden="true">
-                  {p.file.type.startsWith("audio/") ? "VOICE" : "FILE"}
+                  {p.file.type.startsWith("audio/") ? "VOICE" : p.file.name.toLowerCase().endsWith(".pdf") ? "PDF" : "FILE"}
                 </span>
               )}
               <span className="pending-main">

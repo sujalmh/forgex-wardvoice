@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { renderPdfPages } from "@/lib/pdf-pages";
 
 type Result = {
   key: string;
@@ -22,31 +23,6 @@ async function postImage(blob: Blob, filename: string, model: string): Promise<s
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || "Vision test failed");
   return json.text ?? "";
-}
-
-async function renderPdfPages(pdfFile: File, onProgress: (done: number, total: number) => void): Promise<{ blob: Blob; preview: string }[]> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-  const data = new Uint8Array(await pdfFile.arrayBuffer());
-  const pdf = await pdfjs.getDocument({ data }).promise;
-  const pages: { blob: Blob; preview: string }[] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const viewport = page.getViewport({ scale: 2 });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas is not available");
-    await page.render({ canvas, viewport }).promise;
-    const blob = await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(`Could not render page ${i}`))), "image/png")
-    );
-    pages.push({ blob, preview: URL.createObjectURL(blob) });
-    onProgress(i, pdf.numPages);
-  }
-  await pdf.destroy();
-  return pages;
 }
 
 export function VisionTestClient({ models }: { models: string[] }) {
