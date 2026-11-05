@@ -12,7 +12,7 @@ Single template in MVP: `discharge_general_v1` (17 sections). Code must allow ad
 - Next.js App Router, TypeScript strict
 - Prisma + local Postgres (`DATABASE_URL` in `.env`, never hardcoded)
 - Local disk `uploads/` for audio (path in DB only)
-- Cloud: OpenCode Go (OpenAI-compatible, `LLM_BASE_URL=https://opencode.ai/zen/go/v1`, cheap test model `LLM_MODEL=mimo-v2.5`) for extraction; audio transcription via `AUDIO_STT_MODEL` (default `mimo-v2.6-flash`, same Go endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
+- Cloud: OpenCode Go (OpenAI-compatible v2 endpoint, `LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1`, `LLM_MODEL=deepseek-v4.1-flash`, `x-opencode-session` per request) for extraction and image OCR; audio transcription via `AUDIO_STT_MODEL` (default `mimo-v2.6-flash`, same Go endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
 - PDF: single layout component per template
 
 ## Working Principles (must follow)

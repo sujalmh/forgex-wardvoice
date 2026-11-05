@@ -16,13 +16,13 @@ export const config = {
     return required("LLM_API_KEY");
   },
   get llmModel() {
-    return optional("LLM_MODEL", "mimo-v2.5");
+    return optional("LLM_MODEL", "deepseek-v4.1-flash");
   },
   get audioSttModel() {
     return optional("AUDIO_STT_MODEL", "mimo-v2.6-flash");
   },
   get llmBaseUrl() {
-    return process.env.LLM_BASE_URL || undefined;
+    return optional("LLM_BASE_URL", "https://opencode.ai/inference/go/openai/v1");
   },
   get imageOcrProvider() {
     return optional("IMAGE_OCR_PROVIDER", "");
@@ -37,7 +37,7 @@ export const config = {
     return process.env.IMAGE_OCR_BASE_URL || undefined;
   },
   get visionTestModels() {
-    return optional("VISION_TEST_MODELS", "deepseek-v4-flash-vision-exp,mimo-v2.6-flash")
+    return optional("VISION_TEST_MODELS", "deepseek-v4.1-flash,mimo-v2.6-flash")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);

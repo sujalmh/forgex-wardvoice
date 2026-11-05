@@ -100,7 +100,7 @@ function visionClient(apiKey: string, baseURL: string | undefined, sessionId?: s
 // prompt, same per-section confidence format. Only the model (and creds)
 // differ, so the test page shows exactly what production would store.
 export async function ocrImage(image: Buffer, mimeType: string, sessionId?: string): Promise<string> {
-  if (config.imageOcrProvider !== "openai") throw new Error("Image OCR provider is not configured");
+  if (!imageOcrEnabled()) throw new Error("Image OCR provider is not configured");
   return ocrWithModel(
     config.imageOcrModel,
     image,
