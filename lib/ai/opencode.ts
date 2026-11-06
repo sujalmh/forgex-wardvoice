@@ -31,6 +31,16 @@ async function errorMessage(res: Response): Promise<string> {
   }
 }
 
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    const res = await fetch(url, init);
+    if (res.status < 500) return res;
+  } catch {
+    // Network failure or timeout: retry once below.
+  }
+  return fetch(url, init);
+}
+
 // Direct call to the OpenCode Go Chat Completions endpoint. Returns the
 // assistant message text; every caller asks for JSON and parses it itself.
 export async function chat(opts: {
@@ -42,7 +52,7 @@ export async function chat(opts: {
 }): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(endpoint(opts.baseUrl, "/chat/completions"), {
+    res = await send(endpoint(opts.baseUrl, "/chat/completions"), {
       method: "POST",
       headers: authHeaders(opts.apiKey, opts.sessionId),
       body: JSON.stringify({
@@ -63,7 +73,7 @@ export async function chat(opts: {
 }
 
 export async function listModels(opts?: { apiKey?: string; baseUrl?: string }): Promise<string[]> {
-  const res = await fetch(endpoint(opts?.baseUrl, "/models"), {
+  const res = await send(endpoint(opts?.baseUrl, "/models"), {
     headers: authHeaders(opts?.apiKey, "models"),
     signal: AbortSignal.timeout(60_000),
   });
