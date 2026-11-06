@@ -1,7 +1,7 @@
-import OpenAI from "openai";
 import { z } from "zod";
 import { config } from "../config";
 import { stripFences } from "./ocr";
+import { chat, listModels, type ContentPart } from "./opencode";
 
 // Production audio pipeline, mirroring lib/ai/ocr.ts: one system prompt, one
 // JSON output schema, one shared path for voice blocks and the audio-test
@@ -42,27 +42,16 @@ function formatStt(parsed: z.infer<typeof SttJson>): string {
   return voices.join("\n\n").trim();
 }
 
-type AudioPart = { type: "input_audio"; input_audio: { data: string; format: "wav" | "mp3" } };
-
-function audioPart(audio: Buffer, mimeType: string): AudioPart {
+function audioPart(audio: Buffer, mimeType: string): ContentPart {
   const clean = mimeType.split(";")[0].trim().toLowerCase();
   const b64 = audio.toString("base64");
   if (clean === "audio/wav" || clean === "audio/x-wav") return { type: "input_audio", input_audio: { data: b64, format: "wav" } };
   if (clean === "audio/mpeg" || clean === "audio/mp3") return { type: "input_audio", input_audio: { data: b64, format: "mp3" } };
   if (clean === "audio/ogg" || clean === "audio/flac" || clean === "audio/x-flac" || clean === "audio/mp4" || clean === "audio/x-m4a") {
-    // mimo takes these as a data URI with no format field; the OpenAI SDK
-    // types only declare wav/mp3, so that shape needs a cast.
-    return { type: "input_audio", input_audio: { data: `data:${clean};base64,${b64}` } } as unknown as AudioPart;
+    // mimo takes these as a data URI with no format field.
+    return { type: "input_audio", input_audio: { data: `data:${clean};base64,${b64}` } };
   }
   throw new Error("Unsupported audio type. Use wav, mp3, ogg, m4a, or flac.");
-}
-
-function sttClient(sessionId?: string) {
-  return new OpenAI({
-    apiKey: config.llmApiKey,
-    baseURL: config.llmBaseUrl,
-    defaultHeaders: sessionId ? { "x-opencode-session": sessionId } : undefined,
-  });
 }
 
 // Single audio pipeline shared by voice blocks, voice feedback, and the
@@ -73,15 +62,14 @@ export async function transcribeAudio(audio: Buffer, mimeType: string, sessionId
 }
 
 export async function transcribeWithModel(model: string, audio: Buffer, mimeType: string, sessionId?: string): Promise<string> {
-  const res = await sttClient(sessionId).chat.completions.create({
+  const raw = await chat({
     model,
+    sessionId: sessionId ?? "transcribe",
     messages: [
       { role: "system", content: STT_SYSTEM_PROMPT },
       { role: "user", content: [{ type: "text", text: INSTRUCTION }, audioPart(audio, mimeType)] },
     ],
-    response_format: { type: "json_object" },
   });
-  const raw = res.choices[0]?.message?.content ?? "";
   try {
     const out = formatStt(SttJson.parse(JSON.parse(stripFences(raw))));
     if (out) return out;
@@ -95,11 +83,8 @@ export async function transcribeWithModel(model: string, audio: Buffer, mimeType
 // The Go /models endpoint carries no modality metadata, so the audio test
 // page lists every mimo model and lets the tester pick.
 export async function listSttTestModels(): Promise<string[]> {
-  const res = await sttClient().models.list();
-  return res.data
-    .map((m) => m.id)
-    .filter((m) => m.startsWith("mimo-"))
-    .sort();
+  const models = await listModels();
+  return models.filter((m) => m.startsWith("mimo-"));
 }
 
 export function testSttModel(model: string, audio: Buffer, mimeType: string, sessionId: string): Promise<string> {

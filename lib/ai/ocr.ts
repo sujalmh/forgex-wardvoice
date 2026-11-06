@@ -1,6 +1,6 @@
-import OpenAI from "openai";
 import { z } from "zod";
 import { config } from "../config";
+import { chat } from "./opencode";
 
 export function imageOcrEnabled(): boolean {
   return config.imageOcrProvider !== "" && config.imageOcrModel !== "";
@@ -88,14 +88,6 @@ export function documentTitleFromOcr(text: string, fallback: string): string {
   return (m?.[1] ?? "").trim().slice(0, 200) || fallback;
 }
 
-function visionClient(apiKey: string, baseURL: string | undefined, sessionId?: string) {
-  return new OpenAI({
-    apiKey,
-    baseURL,
-    defaultHeaders: sessionId ? { "x-opencode-session": sessionId } : undefined,
-  });
-}
-
 // Single OCR pipeline shared by image blocks and the vision-test page: same
 // prompt, same per-section confidence format. Only the model (and creds)
 // differ, so the test page shows exactly what production would store.
@@ -106,8 +98,8 @@ export async function ocrImage(image: Buffer, mimeType: string, sessionId?: stri
     image,
     mimeType,
     config.imageOcrApiKey || config.llmApiKey,
-    config.imageOcrBaseUrl || config.llmBaseUrl,
-    sessionId
+    config.imageOcrBaseUrl || undefined,
+    sessionId ?? "ocr"
   );
 }
 
@@ -116,12 +108,15 @@ async function ocrWithModel(
   image: Buffer,
   mimeType: string,
   apiKey: string,
-  baseURL: string | undefined,
-  sessionId?: string
+  baseUrl: string | undefined,
+  sessionId: string
 ): Promise<string> {
   const mime = mimeType.split(";")[0].trim().toLowerCase();
-  const res = await visionClient(apiKey, baseURL, sessionId).chat.completions.create({
+  const raw = await chat({
     model,
+    sessionId,
+    apiKey,
+    baseUrl,
     messages: [
       { role: "system", content: OCR_SYSTEM_PROMPT },
       {
@@ -132,9 +127,7 @@ async function ocrWithModel(
         ],
       },
     ],
-    response_format: { type: "json_object" },
   });
-  const raw = res.choices[0]?.message?.content ?? "";
   try {
     const parsed = OcrJson.parse(JSON.parse(stripFences(raw)));
     const body = parsed.sections
