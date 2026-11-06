@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createBlock } from "@/lib/blocks";
 import { transcribeAudio } from "@/lib/ai/stt";
 import { putObject } from "@/lib/storage";
+import { isFinalized } from "@/lib/cases";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,9 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (await isFinalized(id)) {
+    return NextResponse.json({ error: "Case is finalized. Reopen it to make changes." }, { status: 409 });
+  }
   const form = await req.formData().catch(() => null);
   const audio = form?.get("audio");
   if (!(audio instanceof File)) return NextResponse.json({ error: "No audio file" }, { status: 400 });
@@ -32,6 +36,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
     return NextResponse.json(block, { status: 201 });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Transcription failed" }, { status: 500 });
+    console.error("audio block failed", e);
+    return NextResponse.json({ error: "Transcription failed" }, { status: 500 });
   }
 }

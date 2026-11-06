@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createBlock } from "@/lib/blocks";
 import { imageOcrEnabled, ocrImage, documentTitleFromOcr } from "@/lib/ai/ocr";
 import { putObject } from "@/lib/storage";
+import { isFinalized } from "@/lib/cases";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,9 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (await isFinalized(id)) {
+    return NextResponse.json({ error: "Case is finalized. Reopen it to make changes." }, { status: 409 });
+  }
   if (!imageOcrEnabled()) return NextResponse.json({ error: "Image OCR is not configured" }, { status: 503 });
   const form = await req.formData().catch(() => null);
   const image = form?.get("image");
@@ -33,6 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
     return NextResponse.json(block, { status: 201 });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Image OCR failed" }, { status: 500 });
+    console.error("image block failed", e);
+    return NextResponse.json({ error: "Image OCR failed" }, { status: 500 });
   }
 }

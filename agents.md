@@ -13,7 +13,7 @@ Single template in MVP: `discharge_general_v1` (17 sections). Code must allow ad
 - Prisma + local Postgres (`DATABASE_URL` in `.env`, never hardcoded)
 - Local disk `uploads/` for audio (path in DB only)
 - Cloud: OpenCode Go (OpenAI-compatible v2 endpoint, `LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1`, `LLM_MODEL=deepseek-v4.1-flash`, `x-opencode-session` per request) for extraction and image OCR; audio transcription via `AUDIO_STT_MODEL` (default `mimo-v2.6-flash`, same Go endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
-- PDF: single layout component per template
+- PDF: one template-driven renderer (`lib/pdf/document.ts` for export, `lib/pdf/pdf-engine.tsx` for print preview)
 
 ## Working Principles (must follow)
 1. No overengineering. MVP only. No queues, no auth roles, no S3.
@@ -27,14 +27,14 @@ Single template in MVP: `discharge_general_v1` (17 sections). Code must allow ad
 ## Rules
 - Read file before editing. Keep edits minimal and scoped.
 - Config: all env via `lib/config.ts` with validation. Fail fast if missing.
-- Templates: schema JSON drives validation (Zod), DynamicForm UI, LLM `json_schema`, and PDF. To add template: add `schema.json` + `prompt.ts` + pdf layout + registry entry. No if/else on templateId in business logic.
+- Templates: schema JSON drives validation (Zod), DynamicForm UI, LLM `json_schema`, and PDF. To add template: add `schema.json` + `prompt.ts` + registry entry. No if/else on templateId in business logic.
 - API routes thin: validate -> call lib function -> return. No AI/PDF logic in route files.
 - Frontend: server components by default, client only for scratchpad editor / form. No extra state libs.
 - DB: Prisma migrations only. No raw SQL unless required.
 - Notes are `Block` rows (`caseId, kind: text|audio|image, title, text, audioPath?, imagePath?, position`). Generate combines blocks in order; empty blocks are skipped. Never store note text anywhere else.
 - Image OCR: `lib/ai/ocr.ts` gated by `imageOcrEnabled()`; no UI and 503 until `IMAGE_OCR_PROVIDER` + `IMAGE_OCR_MODEL` are set. Never mock OCR output.
 - LLM: must request JSON schema, allow `null` for missing fields, never invent labs/meds. Prompt lives in `lib/templates/<id>.prompt.ts`.
-- PDF: `lib/pdf/layouts/<id>.tsx` + shared `pdf-engine`. Hospital name/logo via template config/props, not hardcoded.
+- PDF: schema-driven `lib/pdf/document.ts` (export) + `lib/pdf/pdf-engine.tsx` (print). Hospital name/logo via template config/props, not hardcoded.
 
 ## Verify (run every time)
 ```

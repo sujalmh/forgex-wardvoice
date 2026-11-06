@@ -1,5 +1,7 @@
 // Client-only: renders PDF pages to upload-ready image blobs via pdf.js.
 // Shared by vision-test and case-note PDF uploads so page rendering stays identical.
+const MAX_PDF_PAGES = 10;
+
 export async function renderPdfPages(
   pdfFile: File,
   onProgress: (done: number, total: number) => void
@@ -8,6 +10,9 @@ export async function renderPdfPages(
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const data = new Uint8Array(await pdfFile.arrayBuffer());
   const pdf = await pdfjs.getDocument({ data }).promise;
+  if (pdf.numPages > MAX_PDF_PAGES) {
+    throw new Error(`PDF has ${pdf.numPages} pages. Import up to ${MAX_PDF_PAGES} pages at a time.`);
+  }
   const pages: { blob: Blob; preview: string }[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);

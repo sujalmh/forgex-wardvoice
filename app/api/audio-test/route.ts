@@ -17,6 +17,7 @@ export async function POST(req: Request) {
     const text = await testSttModel(model, Buffer.from(await audio.arrayBuffer()), audio.type, "audio-test");
     return NextResponse.json({ text });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Audio test failed" }, { status: 500 });
+    console.error("audio test failed", e);
+    return NextResponse.json({ error: "Audio test failed" }, { status: 500 });
   }
 }

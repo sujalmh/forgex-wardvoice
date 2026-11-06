@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getCase } from "@/lib/cases";
 import { config } from "@/lib/config";
 import { imageOcrEnabled } from "@/lib/ai/ocr";
-import { getTemplate, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
+import { getTemplate, hasTemplate, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
 import { CaseClient } from "./CaseClient";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +11,9 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const c = await getCase(id);
   if (!c) notFound();
-  const template = getTemplate(DEFAULT_TEMPLATE_ID);
-  const latest = c.reports[0] ?? null;
+  // Ignore reports written by a template that is no longer registered.
+  const latest = c.reports.find((r) => hasTemplate(r.templateId)) ?? null;
+  const template = latest ? getTemplate(latest.templateId) : getTemplate(DEFAULT_TEMPLATE_ID);
   return (
     <CaseClient
       key={c.id}
@@ -22,7 +23,16 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       initialTitle={c.title}
       initialBlocks={c.blocks.map((b) => ({ id: b.id, kind: b.kind, title: b.title, text: b.text, audioPath: b.audioPath, imagePath: b.imagePath, position: b.position, createdAt: b.createdAt.toISOString() }))}
       initialStatus={c.status}
-      initialReport={latest ? { id: latest.id, data: latest.data as Record<string, string | null>, approvals: (latest.approvals ?? {}) as Record<string, boolean>, createdAt: latest.createdAt.toISOString() } : null}
+      initialReport={
+        latest
+          ? {
+              id: latest.id,
+              data: latest.data as Record<string, string | null>,
+              approvals: (latest.approvals ?? {}) as Record<string, boolean>,
+              updatedAt: latest.updatedAt.toISOString(),
+            }
+          : null
+      }
       template={template}
     />
   );

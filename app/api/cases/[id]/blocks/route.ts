@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { createBlock } from "@/lib/blocks";
+import { isFinalized } from "@/lib/cases";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
+  if (await isFinalized(id)) {
+    return NextResponse.json({ error: "Case is finalized. Reopen it to make changes." }, { status: 409 });
+  }
   try {
     const block = await createBlock(id, {
       kind: "text",
@@ -12,6 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
     return NextResponse.json(block, { status: 201 });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Create failed" }, { status: 400 });
+    console.error("create block failed", e);
+    return NextResponse.json({ error: "Create failed" }, { status: 400 });
   }
 }

@@ -33,6 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       },
     });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Export failed" }, { status: 400 });
+    console.error("export pdf failed", e);
+    return NextResponse.json({ error: "Export failed" }, { status: 400 });
   }
 }

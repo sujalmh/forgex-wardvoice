@@ -12,7 +12,7 @@ import { TimeAgo } from "@/components/CasesClient";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
 import type { TemplateDefinition } from "@/lib/templates/registry";
 
-type ReportRow = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; createdAt: string };
+type ReportRow = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; updatedAt: string };
 type SecFilter = "all" | "needs" | "todo" | "approved";
 
 const CASE_STATUS: Record<string, { text: string; cls: string }> = {
@@ -72,12 +72,13 @@ export function CaseClient({
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [audioJob, setAudioJob] = useState<ProcessingJob | null>(null);
   const [imageJob, setImageJob] = useState<ProcessingJob | null>(null);
   const busyAudio = audioJob !== null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
-  const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.createdAt : null);
+  const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.updatedAt : null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [secFilter, setSecFilter] = useState<SecFilter>("all");
@@ -323,7 +324,7 @@ export function CaseClient({
       setDraft(json.data);
       setApprovals(json.approvals ?? {});
       setStatus("ready");
-      setSavedAt(json.createdAt);
+      setSavedAt(json.updatedAt);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Generate failed");
     } finally {
@@ -331,8 +332,8 @@ export function CaseClient({
     }
   }
 
-  async function save() {
-    if (!caseId) return;
+  async function save(): Promise<boolean> {
+    if (!caseId) return false;
     setError("");
     setSaving(true);
     try {
@@ -344,9 +345,11 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Save failed");
       setReport(json);
-      setSavedAt(json.createdAt);
+      setSavedAt(json.updatedAt);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -357,6 +360,8 @@ export function CaseClient({
     setError("");
     setFinalizing(true);
     try {
+      // Finalize checks saved approvals, so persist pending review first.
+      if (dirty && !(await save())) return;
       const res = await fetch(`/api/cases/${caseId}/finalize`, { method: "POST" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Finalize failed");
@@ -365,6 +370,26 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Finalize failed");
     } finally {
       setFinalizing(false);
+    }
+  }
+
+  async function reopen() {
+    if (!caseId) return;
+    setError("");
+    setReopening(true);
+    try {
+      const res = await fetch(`/api/cases/${caseId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ready" }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Reopen failed");
+      setStatus(json.status);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Reopen failed");
+    } finally {
+      setReopening(false);
     }
   }
 
@@ -540,19 +565,31 @@ export function CaseClient({
                     {exporting ? "Exporting…" : "Export PDF"}
                   </button>
                   <button type="button" className="btn btn-sm" onClick={save} disabled={saving}>
-                    {saving ? "Saving…" : "Save version"}
+                    {saving ? "Saving…" : "Save"}
                   </button>
                 </>
               )}
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={finalize}
-                disabled={!report || finalized || finalizing}
-                title={!report ? "Generate the report first" : finalized ? "Already finalized" : "Lock this report as final"}
-              >
-                {finalized ? "✓ Finalized" : finalizing ? "Finalizing…" : "✓ Finalize"}
-              </button>
+              {finalized ? (
+                <button type="button" className="btn btn-sm" onClick={reopen} disabled={reopening}>
+                  {reopening ? "Reopening…" : "Reopen"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={finalize}
+                  disabled={!report || finalizing || completion < 100}
+                  title={
+                    !report
+                      ? "Generate the report first"
+                      : completion < 100
+                        ? `Review all sections first (${template.fields.length - approvedCount} left)`
+                        : "Lock this report as final"
+                  }
+                >
+                  {finalizing ? "Finalizing…" : "✓ Finalize"}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-sm"
@@ -570,6 +607,11 @@ export function CaseClient({
 
         <div className="container-wide">
           {error && <p className="banner banner-error" role="alert">{error}</p>}
+          {finalized && (
+            <p className="banner" role="status">
+              This case is finalized. Reopen it to change notes or the report.
+            </p>
+          )}
           {mic.error && <p className="banner banner-error" role="alert">{mic.error}</p>}
 
           <div className="review-grid">

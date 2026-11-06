@@ -39,6 +39,11 @@ export function updateCase(id: string, data: { title?: string; status?: string }
   return prisma.case.update({ data: { ...data }, where: { id } });
 }
 
+export async function isFinalized(id: string): Promise<boolean> {
+  const c = await prisma.case.findUnique({ where: { id }, select: { status: true } });
+  return c?.status === "finalized";
+}
+
 export async function deleteCase(id: string) {
   const blocks = await prisma.block.findMany({ where: { caseId: id }, select: { audioPath: true, imagePath: true } });
   await prisma.case.delete({ where: { id } });

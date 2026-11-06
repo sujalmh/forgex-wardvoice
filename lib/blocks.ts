@@ -32,9 +32,16 @@ export function deleteBlock(id: string) {
   return prisma.block.delete({ where: { id } });
 }
 
+export function getBlock(id: string) {
+  return prisma.block.findUnique({ where: { id } });
+}
+
 export function combinedText(blocks: { kind: string; title: string; text: string }[]): string {
   return blocks
     .filter((b) => b.text.trim())
     .map((b) => `--- ${b.title} (${b.kind}) ---\n${b.text.trim()}`)
     .join("\n\n");
 }
+
+// Keeps one generate/improve request inside the model context budget.
+export const MAX_NOTES_CHARS = 60_000;

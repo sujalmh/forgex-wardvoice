@@ -14,4 +14,4 @@ Case notes as ordered blocks → Generate → edit → Save / Print PDF.
 New case → add blocks: text notes / Dictate (mic records, AI transcribes with speaker segments) / Upload Audio (wav, mp3, ogg, m4a, flac, max 10 MB) / Import .txt — reorder blocks as needed → Generate Report → review each section: Approve, or give feedback (typed/dictated) and let AI Improve it → Save (new version) → Finalize → Print.
 
 ## Add a template
-Add `lib/templates/<id>.schema.json` + `<id>.prompt.ts` + `lib/pdf/layouts/<id>.tsx`, register in `lib/templates/registry.ts`. No pipeline changes.
+Add `lib/templates/<id>.schema.json` + `<id>.prompt.ts` and register in `lib/templates/registry.ts`. Validation, form, LLM prompt, and PDF all read the schema; no pipeline changes.
