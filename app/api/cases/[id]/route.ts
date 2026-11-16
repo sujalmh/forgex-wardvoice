@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { deleteCase, getCase, updateCase, isFinalized } from "@/lib/cases";
-import { latestReport } from "@/lib/reports";
+import { deleteReport, latestReport } from "@/lib/reports";
 import { hasTemplate } from "@/lib/templates/registry";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -23,8 +23,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
   if (typeof body.templateId === "string") {
     if (!hasTemplate(body.templateId)) return NextResponse.json({ error: "Unknown template" }, { status: 400 });
-    if (await latestReport(id)) {
-      return NextResponse.json({ error: "Template is fixed once a report exists; regenerate to change it." }, { status: 409 });
+    const existing = await latestReport(id);
+    if (existing) {
+      if (body.discardReport !== true) {
+        return NextResponse.json({ error: "Changing the template deletes the current report; pass discardReport to confirm." }, { status: 409 });
+      }
+      await deleteReport(existing.id);
     }
     const c = await updateCase(id, { templateId: body.templateId });
     return NextResponse.json({ id: c.id, title: c.title, status: c.status, templateId: c.templateId });

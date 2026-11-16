@@ -94,19 +94,32 @@ export function CaseClient({
 
   // Template is fixed once a report exists; switch it on the draft before generating.
   async function changeTemplate(nextId: string) {
-    if (report || finalized || nextId === templateId) return;
+    if (finalized || nextId === templateId) return;
+    if (report && !window.confirm("Changing the template deletes the current report. You can regenerate it with the new template. Continue?")) return;
     setError("");
-    setTemplateId(nextId);
-    setDraft({});
-    setApprovals({});
-    if (!caseId) return;
+    if (!caseId) {
+      setTemplateId(nextId);
+      setDraft({});
+      setApprovals({});
+      return;
+    }
     const res = await fetch(`/api/cases/${caseId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ templateId: nextId }),
-    });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) setError(json?.error ?? "Could not change template");
+      body: JSON.stringify({ templateId: nextId, discardReport: true }),
+    }).catch(() => null);
+    const json = res ? await res.json().catch(() => null) : null;
+    if (!res || !res.ok) {
+      setError(json?.error ?? "Could not change template");
+      return;
+    }
+    setTemplateId(nextId);
+    setReport(null);
+    setDraft({});
+    setApprovals({});
+    setSavedAt(null);
+    setFlags([]);
+    setStatus("draft");
   }
 
   async function saveTitle() {
@@ -585,13 +598,13 @@ export function CaseClient({
           <div className="review-bar-inner">
             <Link href="/" className="back-link" aria-label="Back to all cases">‹ Cases</Link>
             <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
-            <label className="template-pick hide-sm" title={report ? "Regenerate to change the template" : "Template used for this case"}>
+            <label className="template-pick hide-sm" title={report ? "Changing the template deletes the current report" : "Template used for this case"}>
               <span className="eyebrow">Template</span>
               <select
                 className="select"
                 value={template.id}
                 onChange={(e) => void changeTemplate(e.target.value)}
-                disabled={!!report || finalized}
+                disabled={finalized}
                 aria-label="Template used for this case"
               >
                 {templates.map((t) => (

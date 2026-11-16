@@ -28,6 +28,10 @@ export function getReport(id: string) {
   return prisma.report.findUnique({ where: { id } });
 }
 
+export function deleteReport(id: string) {
+  return prisma.report.delete({ where: { id } });
+}
+
 // Reviewed/total/% for a report's approvals against its template field count.
 export function progressOf(approvals: unknown, templateId: string): { reviewed: number; total: number; pct: number } {
   let total = 0;
