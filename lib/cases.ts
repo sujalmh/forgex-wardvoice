@@ -21,8 +21,8 @@ export function listCaseSummaries() {
   });
 }
 
-export function createCase(title?: string) {
-  return prisma.case.create({ data: { title: title || "Untitled case" } });
+export function createCase(title: string | undefined, templateId?: string) {
+  return prisma.case.create({ data: { title: title || "Untitled case", ...(templateId ? { templateId } : {}) } });
 }
 
 export function getCase(id: string) {
@@ -35,8 +35,13 @@ export function getCase(id: string) {
   });
 }
 
-export function updateCase(id: string, data: { title?: string; status?: string }) {
+export function updateCase(id: string, data: { title?: string; status?: string; templateId?: string }) {
   return prisma.case.update({ data: { ...data }, where: { id } });
+}
+
+export async function caseTemplateId(id: string): Promise<string | null> {
+  const c = await prisma.case.findUnique({ where: { id }, select: { templateId: true } });
+  return c?.templateId ?? null;
 }
 
 export async function isFinalized(id: string): Promise<boolean> {

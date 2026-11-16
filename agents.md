@@ -6,7 +6,7 @@ Cloud LLM/STT/OCR. Image OCR is config-gated and disabled until an OCR provider 
 
 Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by the audio model + image blocks OCR'd to text) -> Generate (LLM structured output over combined blocks) -> Edit -> Save / Print PDF.
 
-Single template in MVP: `discharge_general_v1` (17 sections). Code must allow adding templates without pipeline rewrite.
+Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_v2` (15 sections); the case stores its chosen `templateId`. Code must allow adding templates without pipeline rewrite.
 
 ## Stack
 - Next.js App Router, TypeScript strict

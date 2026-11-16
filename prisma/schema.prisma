@@ -8,13 +8,14 @@ datasource db {
 }
 
 model Case {
-  id        String   @id @default(cuid())
-  title     String   @default("Untitled case")
-  status    String   @default("draft")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  blocks    Block[]
-  reports   Report[]
+  id         String   @id @default(cuid())
+  title      String   @default("Untitled case")
+  status     String   @default("draft")
+  templateId String   @default("discharge_general_v1")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  blocks     Block[]
+  reports    Report[]
 }
 
 model Block {

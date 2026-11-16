@@ -19,7 +19,9 @@ if (!url) {
   process.exit(1);
 }
 
-const result = spawnSync("prisma", ["migrate", "deploy"], {
+const prismaBin = process.platform === "win32" ? "node_modules\\.bin\\prisma.cmd" : "node_modules/.bin/prisma";
+
+const result = spawnSync(existsSync(prismaBin) ? prismaBin : "prisma", ["migrate", "deploy"], {
   stdio: "inherit",
   env: { ...process.env, DATABASE_URL: url.replace(":6543", ":5432") },
 });

@@ -14,6 +14,7 @@ import { ReportPrint } from "@/lib/pdf/pdf-engine";
 import type { TemplateDefinition } from "@/lib/templates/registry";
 
 type ReportRow = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; updatedAt: string };
+type ReviewFlag = { kind: "value" | "missing" | "negative"; section?: string; detail: string };
 type SecFilter = "all" | "needs" | "todo" | "approved";
 
 const CASE_STATUS: Record<string, { text: string; cls: string }> = {
@@ -44,7 +45,8 @@ export function CaseClient({
   initialBlocks,
   initialStatus,
   initialReport,
-  template,
+  templates,
+  initialTemplateId,
 }: {
   id: string | null;
   hospitalName: string;
@@ -53,10 +55,13 @@ export function CaseClient({
   initialBlocks: Block[];
   initialStatus: string;
   initialReport: ReportRow | null;
-  template: TemplateDefinition;
+  templates: TemplateDefinition[];
+  initialTemplateId: string;
 }) {
   const router = useRouter();
   const [caseId, setCaseId] = useState(id);
+  const [templateId, setTemplateId] = useState(initialTemplateId);
+  const template = templates.find((t) => t.id === templateId) ?? templates[0];
   const caseIdRef = useRef(id);
   const creating = useRef<Promise<string> | null>(null);
   const [title, setTitle] = useState(initialTitle);
@@ -80,10 +85,29 @@ export function CaseClient({
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.updatedAt : null);
+  const [flags, setFlags] = useState<ReviewFlag[]>([]);
+  const [showAllFlags, setShowAllFlags] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [secFilter, setSecFilter] = useState<SecFilter>("all");
   const mic = useRecorder(postAudio);
+
+  // Template is fixed once a report exists; switch it on the draft before generating.
+  async function changeTemplate(nextId: string) {
+    if (report || finalized || nextId === templateId) return;
+    setError("");
+    setTemplateId(nextId);
+    setDraft({});
+    setApprovals({});
+    if (!caseId) return;
+    const res = await fetch(`/api/cases/${caseId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ templateId: nextId }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) setError(json?.error ?? "Could not change template");
+  }
 
   async function saveTitle() {
     if (!caseId || !titleDirty || savingTitle) return;
@@ -117,7 +141,7 @@ export function CaseClient({
         const res = await fetch("/api/cases", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title }),
+          body: JSON.stringify({ title, templateId }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Could not create case");
@@ -530,6 +554,23 @@ export function CaseClient({
     return () => window.removeEventListener("keydown", close);
   }, []);
 
+  useEffect(() => {
+    if (!caseId || !report) {
+      setFlags([]);
+      return;
+    }
+    let alive = true;
+    fetch(`/api/cases/${caseId}/flags`)
+      .then((r) => (r.ok ? r.json() : { flags: [] }))
+      .then((j) => {
+        if (alive) setFlags((j.flags ?? []) as ReviewFlag[]);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [caseId, report]);
+
   const secFilters: { key: SecFilter; label: string }[] = [
     { key: "all", label: `All (${template.fields.length})` },
     { key: "needs", label: `Needs review (${counts.needs})` },
@@ -544,6 +585,22 @@ export function CaseClient({
           <div className="review-bar-inner">
             <Link href="/" className="back-link" aria-label="Back to all cases">‹ Cases</Link>
             <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
+            <label className="template-pick hide-sm" title={report ? "Regenerate to change the template" : "Template used for this case"}>
+              <span className="eyebrow">Template</span>
+              <select
+                className="select"
+                value={template.id}
+                onChange={(e) => void changeTemplate(e.target.value)}
+                disabled={!!report || finalized}
+                aria-label="Template used for this case"
+              >
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} v{t.version} · {t.fields.length} sections
+                  </option>
+                ))}
+              </select>
+            </label>
             {caseId && titleDirty && (
               <button type="button" className="btn btn-sm" onClick={saveTitle} disabled={savingTitle}>
                 {savingTitle ? "Saving…" : "Save"}
@@ -645,6 +702,37 @@ export function CaseClient({
                   </div>
                 </section>
               ) : null}
+
+              {report && flags.length > 0 && (
+                <section className="panel" aria-label="Report checks">
+                  <div className="panel-body">
+                    <div className="progress-meta">
+                      <span className="eyebrow">Checks</span>
+                      <strong>{flags.length} item{flags.length === 1 ? "" : "s"} to verify</strong>
+                    </div>
+                    <ul className="flag-list">
+                      {(showAllFlags ? flags : flags.slice(0, 6)).map((f, i) => (
+                        <li key={i} className={`flag flag-${f.kind}`}>
+                          <span className="flag-tag">{f.kind === "value" ? "Value" : f.kind === "missing" ? "Missing" : "Negative"}</span>
+                          <span>
+                            {f.section && (
+                              <span className="muted">
+                                {template.fields.find((x) => x.key === f.section)?.label ?? f.section}:{" "}
+                              </span>
+                            )}
+                            {f.detail}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {flags.length > 6 && (
+                      <button type="button" className="btn btn-sm" onClick={() => setShowAllFlags((v) => !v)} style={{ marginTop: 8 }}>
+                        {showAllFlags ? "Show less" : `Show all ${flags.length}`}
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
 
               <div className={`next-action${finalized || (!report ? false : !nextKey && !dirty) ? " done" : ""}`}>
                 {finalized ? (

@@ -1,6 +1,6 @@
 import { config } from "@/lib/config";
 import { imageOcrEnabled } from "@/lib/ai/ocr";
-import { getTemplate, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
+import { listTemplates, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
 import { CaseClient } from "../[id]/CaseClient";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,8 @@ export default async function NewCasePage() {
       initialBlocks={[]}
       initialStatus="draft"
       initialReport={null}
-      template={getTemplate(DEFAULT_TEMPLATE_ID)}
+      templates={listTemplates()}
+      initialTemplateId={DEFAULT_TEMPLATE_ID}
     />
   );
 }

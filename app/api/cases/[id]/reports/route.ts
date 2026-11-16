@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { saveReport, latestReport } from "@/lib/reports";
-import { isFinalized } from "@/lib/cases";
+import { isFinalized, caseTemplateId } from "@/lib/cases";
 import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 import { zodForTemplate } from "@/lib/templates/validation";
 
@@ -14,12 +14,11 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
-  const templateId = typeof body.templateId === "string" ? body.templateId : DEFAULT_TEMPLATE_ID;
   if (await isFinalized(id)) {
     return NextResponse.json({ error: "Case is finalized. Reopen it to make changes." }, { status: 409 });
   }
   try {
-    const template = getTemplate(templateId);
+    const template = getTemplate((await caseTemplateId(id)) ?? DEFAULT_TEMPLATE_ID);
     const data = zodForTemplate(template).parse(body.data);
     if (!Object.values(data).some((v) => v)) {
       return NextResponse.json({ error: "Nothing to save: all sections are empty" }, { status: 400 });

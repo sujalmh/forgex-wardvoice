@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { updateCase, isFinalized } from "@/lib/cases";
+import { updateCase, isFinalized, caseTemplateId } from "@/lib/cases";
 import { saveReport } from "@/lib/reports";
 import { listBlocks, combinedText, MAX_NOTES_CHARS } from "@/lib/blocks";
 import { extractReport } from "@/lib/ai/extract";
@@ -7,13 +7,11 @@ import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
-  const templateId = typeof body.templateId === "string" ? body.templateId : DEFAULT_TEMPLATE_ID;
   if (await isFinalized(id)) {
     return NextResponse.json({ error: "Case is finalized. Reopen it to make changes." }, { status: 409 });
   }
   try {
-    const template = getTemplate(templateId);
+    const template = getTemplate((await caseTemplateId(id)) ?? DEFAULT_TEMPLATE_ID);
     const scratchpadText = combinedText(await listBlocks(id));
     if (!scratchpadText.trim()) return NextResponse.json({ error: "Add at least one note with text first" }, { status: 400 });
     if (scratchpadText.length > MAX_NOTES_CHARS) {

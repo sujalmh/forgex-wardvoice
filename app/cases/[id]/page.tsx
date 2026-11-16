@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getCase } from "@/lib/cases";
 import { config } from "@/lib/config";
 import { imageOcrEnabled } from "@/lib/ai/ocr";
-import { getTemplate, hasTemplate, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
+import { getTemplate, hasTemplate, listTemplates, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
 import { CaseClient } from "./CaseClient";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   if (!c) notFound();
   // Ignore reports written by a template that is no longer registered.
   const latest = c.reports.find((r) => hasTemplate(r.templateId)) ?? null;
-  const template = latest ? getTemplate(latest.templateId) : getTemplate(DEFAULT_TEMPLATE_ID);
+  const templateId = latest ? latest.templateId : hasTemplate(c.templateId) ? c.templateId : DEFAULT_TEMPLATE_ID;
   return (
     <CaseClient
       key={c.id}
@@ -33,7 +33,8 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
             }
           : null
       }
-      template={template}
+      templates={listTemplates()}
+      initialTemplateId={templateId}
     />
   );
 }

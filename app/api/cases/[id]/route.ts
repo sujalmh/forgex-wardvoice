@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { deleteCase, getCase, updateCase, isFinalized } from "@/lib/cases";
+import { latestReport } from "@/lib/reports";
+import { hasTemplate } from "@/lib/templates/registry";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,6 +20,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
   if (await isFinalized(id)) {
     return NextResponse.json({ error: "Case is finalized. Reopen it to make changes." }, { status: 409 });
+  }
+  if (typeof body.templateId === "string") {
+    if (!hasTemplate(body.templateId)) return NextResponse.json({ error: "Unknown template" }, { status: 400 });
+    if (await latestReport(id)) {
+      return NextResponse.json({ error: "Template is fixed once a report exists; regenerate to change it." }, { status: 409 });
+    }
+    const c = await updateCase(id, { templateId: body.templateId });
+    return NextResponse.json({ id: c.id, title: c.title, status: c.status, templateId: c.templateId });
   }
   const data: { title?: string } = {};
   if (typeof body.title === "string") data.title = body.title.slice(0, 200);

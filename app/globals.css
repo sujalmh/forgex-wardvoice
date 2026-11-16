@@ -417,3 +417,13 @@ body {
   .container, .container-wide { max-width: none; padding: 0; }
   .print-only { display: block !important; }
 }
+
+.template-pick { display: flex; align-items: center; gap: 6px; }
+.template-pick .select { min-height: 32px; padding: 4px 8px; font-size: 12.5px; }
+
+.flag-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.flag { display: flex; gap: 8px; align-items: baseline; font-size: 13px; line-height: 1.45; }
+.flag-tag { flex: none; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--line-strong); }
+.flag-value .flag-tag { color: #8a5a00; border-color: #e2c48a; background: #fdf6e7; }
+.flag-missing .flag-tag { color: #7a5c00; border-color: #e6d3a8; background: #fbf7ee; }
+.flag-negative .flag-tag { color: #8b3a3a; border-color: #e6c2c2; background: #fdf1f1; }
