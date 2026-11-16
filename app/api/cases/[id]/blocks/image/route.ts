@@ -5,11 +5,12 @@ import { createBlock } from "@/lib/blocks";
 import { imageOcrEnabled, ocrImage, documentTitleFromOcr } from "@/lib/ai/ocr";
 import { putObject } from "@/lib/storage";
 import { isFinalized } from "@/lib/cases";
+import { MAX_UPLOAD_BYTES, tooLargeMessage } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
 const ALLOWED = new Set([".jpg", ".jpeg", ".png", ".webp"]);
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = MAX_UPLOAD_BYTES;
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,7 +23,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!(image instanceof File)) return NextResponse.json({ error: "No image file" }, { status: 400 });
   const ext = extname(image.name).toLowerCase();
   if (!ALLOWED.has(ext)) return NextResponse.json({ error: "Unsupported image type. Use jpg, png, or webp." }, { status: 400 });
-  if (image.size > MAX_BYTES) return NextResponse.json({ error: "Image too large. Keep files under 10 MB." }, { status: 413 });
+  if (image.size > MAX_BYTES) return NextResponse.json({ error: tooLargeMessage("Image") }, { status: 413 });
   try {
     const buf = Buffer.from(await image.arrayBuffer());
     const mime = (image.type || "image/jpeg").split(";")[0].trim().toLowerCase() || "image/jpeg";

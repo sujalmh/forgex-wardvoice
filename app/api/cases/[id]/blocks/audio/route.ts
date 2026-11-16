@@ -5,11 +5,12 @@ import { createBlock } from "@/lib/blocks";
 import { transcribeAudio } from "@/lib/ai/stt";
 import { putObject } from "@/lib/storage";
 import { isFinalized } from "@/lib/cases";
+import { MAX_UPLOAD_BYTES, tooLargeMessage } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
 const ALLOWED = new Set([".mp3", ".wav", ".ogg", ".m4a", ".mp4", ".flac"]);
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = MAX_UPLOAD_BYTES;
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!(audio instanceof File)) return NextResponse.json({ error: "No audio file" }, { status: 400 });
   const ext = extname(audio.name).toLowerCase();
   if (!ALLOWED.has(ext)) return NextResponse.json({ error: "Unsupported audio type. Use wav, mp3, ogg, m4a, or flac." }, { status: 400 });
-  if (audio.size > MAX_BYTES) return NextResponse.json({ error: "Audio too large. Keep clips under 10 MB." }, { status: 413 });
+  if (audio.size > MAX_BYTES) return NextResponse.json({ error: tooLargeMessage("Audio") }, { status: 413 });
   try {
     const buf = Buffer.from(await audio.arrayBuffer());
     const mime = (audio.type || "audio/wav").split(";")[0].trim().toLowerCase() || "audio/wav";

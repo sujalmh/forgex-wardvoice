@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { MAX_UPLOAD_BYTES, tooLargeMessage } from "@/lib/uploads";
 import Link from "next/link";
 import type { Block } from "@/components/BlockCard";
 import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
@@ -159,14 +160,19 @@ export function CaseClient({
 
   async function postAudio(file: File) {
     setError("");
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError(tooLargeMessage("Audio"));
+      return;
+    }
     setAudioJob({ fileName: file.name || "audio" });
     try {
       const cid = await ensureCase();
       const fd = new FormData();
       fd.append("audio", file);
       const res = await fetch(`/api/cases/${cid}/blocks/audio`, { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Transcription failed");
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error ?? `Transcription failed (${res.status})`);
+      if (!json) throw new Error("Transcription failed");
       setBlocks((b) => [...b, json]);
       syncUrl(cid);
     } catch (e) {
@@ -177,12 +183,14 @@ export function CaseClient({
   }
 
   async function uploadImageBlob(blob: Blob, filename: string) {
+    if (blob.size > MAX_UPLOAD_BYTES) throw new Error(tooLargeMessage("Image"));
     const cid = await ensureCase();
     const fd = new FormData();
     fd.append("image", blob, filename);
     const res = await fetch(`/api/cases/${cid}/blocks/image`, { method: "POST", body: fd });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || "Image OCR failed");
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.error ?? `Image OCR failed (${res.status})`);
+    if (!json) throw new Error("Image OCR failed");
     setBlocks((b) => [...b, json]);
     syncUrl(cid);
   }

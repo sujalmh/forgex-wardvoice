@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { transcribeAudio } from "@/lib/ai/stt";
+import { MAX_UPLOAD_BYTES, tooLargeMessage } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ const ALLOWED_TYPES = new Set([
   "audio/flac",
   "audio/x-flac",
 ]);
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = MAX_UPLOAD_BYTES;
 
 // Transcribe-only: no DB row, no block. Used for voice feedback.
 export async function POST(req: Request) {
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
   if (!(audio instanceof File)) return NextResponse.json({ error: "No audio file" }, { status: 400 });
   const mime = (audio.type || "audio/wav").split(";")[0].trim().toLowerCase();
   if (!ALLOWED_TYPES.has(mime)) return NextResponse.json({ error: "Unsupported audio type" }, { status: 400 });
-  if (audio.size > MAX_BYTES) return NextResponse.json({ error: "Audio too large. Keep clips under 10 MB." }, { status: 413 });
+  if (audio.size > MAX_BYTES) return NextResponse.json({ error: tooLargeMessage("Audio") }, { status: 413 });
   try {
     const text = await transcribeAudio(Buffer.from(await audio.arrayBuffer()), mime, "transcribe");
     return NextResponse.json({ text });

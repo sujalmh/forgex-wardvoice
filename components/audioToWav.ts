@@ -16,7 +16,26 @@ const PASSTHROUGH = new Set([
 export async function toTranscribableFile(blob: Blob, name: string): Promise<File> {
   const clean = blob.type.split(";")[0].trim().toLowerCase();
   if (PASSTHROUGH.has(clean)) return new File([blob], name, { type: clean || "audio/wav" });
-  return new File([encodeWav(await decode(blob))], name.replace(/\.[^.]+$/, "") + ".wav", { type: "audio/wav" });
+  const decoded = await decode(blob);
+  return new File([encodeWav(await resampleTo16k(decoded))], name.replace(/\.[^.]+$/, "") + ".wav", { type: "audio/wav" });
+}
+
+const TARGET_SAMPLE_RATE = 16000;
+
+// Speech models do not need 48 kHz, and Vercel rejects bodies over 4.5 MB:
+// 16 kHz mono is ~3x smaller and keeps ~2.5 min under the upload cap.
+async function resampleTo16k(buf: AudioBuffer): Promise<AudioBuffer> {
+  if (buf.sampleRate === TARGET_SAMPLE_RATE && buf.numberOfChannels === 1) return buf;
+  const Offline =
+    window.OfflineAudioContext ??
+    (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  if (!Offline) return buf;
+  const ctx = new Offline(1, Math.ceil(buf.duration * TARGET_SAMPLE_RATE), TARGET_SAMPLE_RATE);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  src.start();
+  return ctx.startRendering();
 }
 
 async function decode(blob: Blob): Promise<AudioBuffer> {
@@ -32,7 +51,7 @@ async function decode(blob: Blob): Promise<AudioBuffer> {
   }
 }
 
-// Mix to mono; keep the source sample rate so the header stays truthful.
+// Mix to mono and write 16-bit PCM at the buffer sample rate.
 function encodeWav(buf: AudioBuffer): Blob {
   const n = buf.length;
   const mono = new Float32Array(n);
