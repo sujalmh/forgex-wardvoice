@@ -15,6 +15,11 @@ import type { TemplateDefinition } from "@/lib/templates/registry";
 
 type ReportRow = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; updatedAt: string };
 type ReviewFlag = { kind: "value" | "missing" | "negative"; section?: string; detail: string };
+
+// JSONB does not preserve key order, so compare objects key-insensitively.
+function stableJson(v: Record<string, unknown>): string {
+  return JSON.stringify(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)));
+}
 type SecFilter = "all" | "needs" | "todo" | "approved";
 
 const CASE_STATUS: Record<string, { text: string; cls: string }> = {
@@ -520,11 +525,7 @@ export function CaseClient({
   }, [template, approvals, draft]);
   const approvedCount = counts.approved;
   const completion = Math.round((approvedCount / template.fields.length) * 100);
-  const draftJson = JSON.stringify(draft);
-  const approvalsJson = JSON.stringify(approvals);
-  const reportDataJson = report ? JSON.stringify(report.data) : null;
-  const reportApprovalsJson = report ? JSON.stringify(report.approvals ?? {}) : null;
-  const dirty = !!report && (draftJson !== reportDataJson || approvalsJson !== reportApprovalsJson);
+  const dirty = !!report && (stableJson(draft) !== stableJson(report.data) || stableJson(approvals) !== stableJson(report.approvals ?? {}));
   const nextKey = template.fields.find((f) => approvals[f.key] !== true)?.key ?? null;
   const nextField = nextKey ? template.fields.find((f) => f.key === nextKey)! : null;
   const openField = openKey ? template.fields.find((f) => f.key === openKey) ?? null : null;
