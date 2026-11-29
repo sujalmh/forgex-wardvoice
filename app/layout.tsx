@@ -17,6 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Link>
             <nav aria-label="Primary">
               <Link href="/" prefetch>Cases</Link>
+              <Link href="/dpdp" prefetch>DPDP</Link>
             </nav>
           </div>
         </header>
