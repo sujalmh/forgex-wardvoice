@@ -427,3 +427,10 @@ body {
 .flag-value .flag-tag { color: #8a5a00; border-color: #e2c48a; background: #fdf6e7; }
 .flag-missing .flag-tag { color: #7a5c00; border-color: #e6d3a8; background: #fbf7ee; }
 .flag-negative .flag-tag { color: #8b3a3a; border-color: #e6c2c2; background: #fdf1f1; }
+
+.run-strip { background: var(--accent-soft); border-bottom: 1px solid var(--line-strong); }
+.run-strip-inner { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 0; }
+.run-item { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+.run-item .spin { color: var(--accent); }
+.run-elapsed { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 24px; }
+.run-line { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; font-size: 13px; color: var(--muted); }

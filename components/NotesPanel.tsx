@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { BlockCard, type Block } from "@/components/BlockCard";
 import { RecorderWaves } from "@/components/RecorderWaves";
 import { TimeAgo } from "@/components/CasesClient";
+import { Elapsed } from "@/components/RunStatus";
 
 type KindFilter = "all" | "text" | "audio" | "image";
 
@@ -21,7 +22,7 @@ export type Recorder = {
   retry: () => void;
 };
 
-export type ProcessingJob = { fileName: string };
+export type ProcessingJob = { fileName: string; startedAt: number; label?: string };
 
 type StagedFile = { id: number; file: File; preview: string | null };
 
@@ -266,8 +267,20 @@ export function NotesPanel({
       )}
 
       <div className="notes-scroll">
-          {audioJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Transcribing {audioJob.fileName}…</p>}
-        {imageJob && <p className="muted" style={{ margin: "2px 0 6px" }} role="status">Reading {imageJob.fileName}… extracting text + document context…</p>}
+          {audioJob && (
+            <p className="run-line" role="status">
+              <span className="spin" aria-hidden="true" />
+              <span>Transcribing {audioJob.fileName}</span>
+              <Elapsed since={audioJob.startedAt} />
+            </p>
+          )}
+        {imageJob && (
+          <p className="run-line" role="status">
+            <span className="spin" aria-hidden="true" />
+            <span>{imageJob.label ?? `Reading ${imageJob.fileName}`}</span>
+            <Elapsed since={imageJob.startedAt} />
+          </p>
+        )}
         {blocks.length === 0 ? (
           <div className="notes-empty">
             No notes yet. Dictate, write a note, or upload files to begin.

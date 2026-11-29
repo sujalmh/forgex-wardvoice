@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Elapsed } from "@/components/RunStatus";
 import { renderPdfPages } from "@/lib/pdf-pages";
 
 type Result = {
@@ -33,6 +34,7 @@ export function VisionTestClient({ models }: { models: string[] }) {
   const [error, setError] = useState("");
   const [phase, setPhase] = useState("");
   const [busy, setBusy] = useState(false);
+  const [runStarted, setRunStarted] = useState(0);
   const live = useRef({ thumbs: [] as string[], results: [] as Result[] });
   live.current = { thumbs, results };
   useEffect(() => () => {
@@ -53,6 +55,7 @@ export function VisionTestClient({ models }: { models: string[] }) {
 
   async function run() {
     if (files.length === 0 || !model || busy) return;
+    setRunStarted(Date.now());
     setBusy(true);
     setError("");
     results.forEach((r) => URL.revokeObjectURL(r.preview));
@@ -149,6 +152,13 @@ export function VisionTestClient({ models }: { models: string[] }) {
             <button type="button" className="btn btn-primary" onClick={run} disabled={files.length === 0 || !model || busy}>
               {busy ? "Running…" : "Run"}
             </button>
+            {busy && (
+              <p className="run-line" role="status">
+                <span className="spin" aria-hidden="true" />
+                <span>Running OCR</span>
+                <Elapsed since={runStarted} />
+              </p>
+            )}
           </div>
 
           {phase && <p className="banner banner-info" role="status">{phase}</p>}

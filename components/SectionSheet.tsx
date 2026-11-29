@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRecorder } from "@/components/useRecorder";
 import { RecorderWaves } from "@/components/RecorderWaves";
+import { Elapsed } from "@/components/RunStatus";
 
 export function SectionSheet({
   number,
@@ -30,10 +31,12 @@ export function SectionSheet({
 }) {
   const [feedback, setFeedback] = useState("");
   const [transcribing, setTranscribing] = useState(false);
+  const [transcribeStarted, setTranscribeStarted] = useState(0);
   const [speechError, setSpeechError] = useState("");
   const mic = useRecorder(async (file) => {
     setSpeechError("");
     setTranscribing(true);
+    setTranscribeStarted(Date.now());
     try {
       const fd = new FormData();
       fd.append("audio", file);
@@ -111,7 +114,13 @@ export function SectionSheet({
               {busy ? <><span className="spin" aria-hidden="true" /> Improving…</> : "Improve"}
             </button>
           </div>
-          {transcribing && <p className="muted" style={{ margin: "6px 0 0" }}>Transcribing feedback…</p>}
+          {transcribing && (
+            <p className="run-line" role="status">
+              <span className="spin" aria-hidden="true" />
+              <span>Transcribing feedback</span>
+              <Elapsed since={transcribeStarted} />
+            </p>
+          )}
           {(speechError || mic.error) && <p className="banner banner-error">{speechError || mic.error}</p>}
         </div>
         <div className="sheet-actions">

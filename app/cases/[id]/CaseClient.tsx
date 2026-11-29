@@ -7,6 +7,7 @@ import type { Block } from "@/components/BlockCard";
 import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
+import { Elapsed } from "@/components/RunStatus";
 import { OverflowMenu } from "@/components/OverflowMenu";
 import { useRecorder } from "@/components/useRecorder";
 import { TimeAgo } from "@/components/CasesClient";
@@ -86,6 +87,17 @@ export function CaseClient({
   const [reopening, setReopening] = useState(false);
   const [audioJob, setAudioJob] = useState<ProcessingJob | null>(null);
   const [imageJob, setImageJob] = useState<ProcessingJob | null>(null);
+  const [runSince, setRunSince] = useState<Record<string, number>>({});
+  function beginRun(key: string) {
+    setRunSince((m) => ({ ...m, [key]: Date.now() }));
+  }
+  function endRun(key: string) {
+    setRunSince((m) => {
+      const next = { ...m };
+      delete next[key];
+      return next;
+    });
+  }
   const busyAudio = audioJob !== null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
@@ -131,6 +143,7 @@ export function CaseClient({
     if (!caseId || !titleDirty || savingTitle) return;
     setSavingTitle(true);
     setError("");
+    beginRun("title");
     try {
       const res = await fetch(`/api/cases/${caseId}`, {
         method: "PUT",
@@ -144,6 +157,7 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Could not save case name");
     } finally {
       setSavingTitle(false);
+      endRun("title");
     }
   }
 
@@ -206,7 +220,7 @@ export function CaseClient({
       setError(tooLargeMessage("Audio"));
       return;
     }
-    setAudioJob({ fileName: file.name || "audio" });
+    setAudioJob({ fileName: file.name || "audio", startedAt: Date.now() });
     try {
       const cid = await ensureCase();
       const fd = new FormData();
@@ -239,7 +253,7 @@ export function CaseClient({
 
   async function postImage(file: File) {
     setError("");
-    setImageJob({ fileName: file.name || "image" });
+    setImageJob({ fileName: file.name || "image", startedAt: Date.now() });
     try {
       await uploadImageBlob(file, file.name || "image.png");
     } catch (e) {
@@ -256,13 +270,13 @@ export function CaseClient({
     try {
       const { renderPdfPages } = await import("@/lib/pdf-pages");
       const pages = await renderPdfPages(file, (done, total) =>
-        setImageJob({ fileName: `${file.name} · rendering page ${done}/${total}` })
+        setImageJob({ fileName: file.name, label: `Rendering page ${done}/${total}`, startedAt: Date.now() })
       );
       // Previews are only used by vision-test; nothing here displays them.
       pages.forEach((p) => URL.revokeObjectURL(p.preview));
       const base = file.name.replace(/\.pdf$/i, "") || "pdf";
       for (let i = 0; i < pages.length; i++) {
-        setImageJob({ fileName: `${file.name} · page ${i + 1}/${pages.length}` });
+        setImageJob({ fileName: file.name, label: `Reading page ${i + 1}/${pages.length}`, startedAt: Date.now() });
         await uploadImageBlob(pages[i].blob, `${base}-p${i + 1}.png`);
       }
     } catch (e) {
@@ -362,6 +376,7 @@ export function CaseClient({
     if (!caseId) return;
     setLoading(true);
     setError("");
+    beginRun("generate");
     try {
       const res = await fetch(`/api/cases/${caseId}/generate`, {
         method: "POST",
@@ -379,6 +394,7 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Generate failed");
     } finally {
       setLoading(false);
+      endRun("generate");
     }
   }
 
@@ -386,6 +402,7 @@ export function CaseClient({
     if (!caseId) return false;
     setError("");
     setSaving(true);
+    beginRun("save");
     try {
       const res = await fetch(`/api/cases/${caseId}/reports`, {
         method: "POST",
@@ -402,6 +419,7 @@ export function CaseClient({
       return false;
     } finally {
       setSaving(false);
+      endRun("save");
     }
   }
 
@@ -409,6 +427,7 @@ export function CaseClient({
     if (!caseId) return;
     setError("");
     setFinalizing(true);
+    beginRun("finalize");
     try {
       // Finalize checks saved approvals, so persist pending review first.
       if (dirty && !(await save())) return;
@@ -420,6 +439,7 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Finalize failed");
     } finally {
       setFinalizing(false);
+      endRun("finalize");
     }
   }
 
@@ -427,6 +447,7 @@ export function CaseClient({
     if (!caseId) return;
     setError("");
     setReopening(true);
+    beginRun("reopen");
     try {
       const res = await fetch(`/api/cases/${caseId}`, {
         method: "PUT",
@@ -440,6 +461,7 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Reopen failed");
     } finally {
       setReopening(false);
+      endRun("reopen");
     }
   }
 
@@ -447,6 +469,7 @@ export function CaseClient({
     if (!caseId) return;
     setError("");
     setExporting(true);
+    beginRun("pdf");
     try {
       const res = await fetch(`/api/cases/${caseId}/export-pdf`, {
         method: "POST",
@@ -470,6 +493,7 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Export failed");
     } finally {
       setExporting(false);
+      endRun("pdf");
     }
   }
 
@@ -499,6 +523,7 @@ export function CaseClient({
     if (!report || !caseId || improveKey) return;
     setImproveKey(key);
     setError("");
+    beginRun("improve");
     try {
       const res = await fetch(`/api/cases/${caseId}/reports/${report.id}/fields/${key}/improve`, {
         method: "POST",
@@ -513,6 +538,7 @@ export function CaseClient({
       setError(e instanceof Error ? e.message : "Improve failed");
     } finally {
       setImproveKey(null);
+      endRun("improve");
     }
   }
 
@@ -534,6 +560,20 @@ export function CaseClient({
   const st = caseId ? CASE_STATUS[status] ?? { text: status, cls: "pill-draft" } : { text: "Unsaved draft", cls: "pill-draft" };
   const hasText = blocks.some((b) => b.text.trim());
   const finalized = status === "finalized";
+
+  // Only operations that are actually in flight appear here, with the wall
+  // clock since they started. No predicted progress.
+  const runs = [
+    loading && runSince.generate ? { key: "generate", label: "Generating report", since: runSince.generate } : null,
+    improveKey && runSince.improve ? { key: "improve", label: "Improving section with AI", since: runSince.improve } : null,
+    audioJob ? { key: "audio", label: `Transcribing ${audioJob.fileName}`, since: audioJob.startedAt } : null,
+    imageJob ? { key: "image", label: imageJob.label ?? `Reading ${imageJob.fileName}`, since: imageJob.startedAt } : null,
+    saving && runSince.save ? { key: "save", label: "Saving report", since: runSince.save } : null,
+    finalizing && runSince.finalize ? { key: "finalize", label: "Finalizing report", since: runSince.finalize } : null,
+    exporting && runSince.pdf ? { key: "pdf", label: "Rendering PDF", since: runSince.pdf } : null,
+    savingTitle && runSince.title ? { key: "title", label: "Saving case name", since: runSince.title } : null,
+    reopening && runSince.reopen ? { key: "reopen", label: "Reopening case", since: runSince.reopen } : null,
+  ].filter((r): r is { key: string; label: string; since: number } => r !== null);
 
   const filteredFields = useMemo(
     () =>
@@ -683,6 +723,20 @@ export function CaseClient({
           </div>
         </div>
         {menuOpen && <OverflowMenu items={menuItems} onClose={() => setMenuOpen(false)} />}
+
+        {runs.length > 0 && (
+          <div className="run-strip" role="status" aria-live="polite">
+            <div className="container-wide run-strip-inner">
+              {runs.map((r) => (
+                <span key={r.key} className="run-item">
+                  <span className="spin" aria-hidden="true" />
+                  <span>{r.label}</span>
+                  <Elapsed since={r.since} />
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="container-wide">
           {error && <p className="banner banner-error" role="alert">{error}</p>}

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Elapsed } from "@/components/RunStatus";
 
 export function AudioTestClient({ models }: { models: string[] }) {
   const [model, setModel] = useState(models[0] ?? "");
@@ -8,6 +9,7 @@ export function AudioTestClient({ models }: { models: string[] }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [runStarted, setRunStarted] = useState(0);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -76,6 +78,13 @@ export function AudioTestClient({ models }: { models: string[] }) {
             <button type="button" className="btn btn-primary" onClick={run} disabled={!file || !model || busy}>
               {busy ? "Running…" : "Run"}
             </button>
+            {busy && (
+              <p className="run-line" role="status">
+                <span className="spin" aria-hidden="true" />
+                <span>Transcribing audio</span>
+                <Elapsed since={runStarted} />
+              </p>
+            )}
           </div>
 
           {error && <p className="banner banner-error" role="alert">{error}</p>}
