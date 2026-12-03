@@ -8,6 +8,7 @@ import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
 import { BackIcon, CheckIcon, ChevronRightIcon, MoreIcon } from "@/components/icons";
+import { caseStatusMeta } from "@/lib/case-status";
 import { VoiceRoom } from "@/components/VoiceRoom";
 import { Elapsed } from "@/components/RunStatus";
 import { OverflowMenu } from "@/components/OverflowMenu";
@@ -24,12 +25,6 @@ function stableJson(v: Record<string, unknown>): string {
   return JSON.stringify(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)));
 }
 type SecFilter = "all" | "needs" | "todo" | "approved";
-
-const CASE_STATUS: Record<string, { text: string; cls: string }> = {
-  draft: { text: "Draft", cls: "status-draft" },
-  ready: { text: "Ready to finalize", cls: "status-ready" },
-  finalized: { text: "Finalized", cls: "status-finalized" },
-};
 
 function shortLabel(label: string): string {
   return label.replace(/^\d+\.\s*/, "");
@@ -431,6 +426,10 @@ export function CaseClient({
 
   async function finalize() {
     if (!caseId) return;
+    if (!report || completion < 100) {
+      setError(`Review all sections first (${template.fields.length - approvedCount} left)`);
+      return;
+    }
     setError("");
     setFinalizing(true);
     beginRun("finalize");
@@ -578,7 +577,9 @@ export function CaseClient({
   const openField = openKey ? template.fields.find((f) => f.key === openKey) ?? null : null;
   const openIndex = openField ? template.fields.indexOf(openField) : -1;
   const nextAfter = (key: string) => template.fields.find((f) => f.key !== key && approvals[f.key] !== true)?.key ?? null;
-  const st = caseId ? CASE_STATUS[status] ?? { text: status, cls: "status-draft" } : { text: "Unsaved draft", cls: "status-draft" };
+  const st = caseId
+    ? caseStatusMeta({ status, reviewed: approvedCount, total: template.fields.length, hasReport: !!report })
+    : { text: "Unsaved draft", cls: "status-draft" };
   const hasText = blocks.some((b) => b.text.trim());
   const finalized = status === "finalized";
 

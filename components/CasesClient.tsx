@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRightIcon } from "@/components/icons";
+import { caseStatusMeta } from "@/lib/case-status";
 
 export type CaseSummary = {
   id: string;
@@ -46,12 +47,6 @@ export function TimeAgo({ iso, className }: { iso: string; className?: string })
       {label}
     </span>
   );
-}
-
-function statusMeta(status: string): { text: string; cls: string } {
-  if (status === "finalized") return { text: "Finalized", cls: "status-finalized" };
-  if (status === "ready") return { text: "Ready to finalize", cls: "status-ready" };
-  return { text: "Draft", cls: "status-draft" };
 }
 
 export function CasesClient({ cases }: { cases: CaseSummary[] }) {
@@ -188,7 +183,7 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
       ) : (
         <ul className="cases-list">
           {visible.map((c) => {
-            const st = statusMeta(c.status);
+            const st = caseStatusMeta({ status: c.status, reviewed: c.reviewed, total: c.total, hasReport: c.hasReport });
             return (
               <li key={c.id} className="case-row">
                 <Link className="case-link" href={`/cases/${c.id}`} aria-label={`Open case ${c.title}`}>

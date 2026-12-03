@@ -459,6 +459,7 @@ body {
 .case-status .dot { width: 8px; height: 8px; }
 .status-draft { color: var(--gray-ink); }
 .status-ready { color: var(--amber-ink); }
+.status-review, .status-finalize { color: var(--amber-ink); }
 .status-finalized { color: var(--green-ink); }
 .case-row, .case-row.attention { border-left: 0; }
 
