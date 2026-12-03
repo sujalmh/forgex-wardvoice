@@ -38,6 +38,15 @@ Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_
 - LLM: must request JSON schema, allow `null` for missing fields, never invent labs/meds. Prompt lives in `lib/templates/<id>.prompt.ts`.
 - PDF: schema-driven `lib/pdf/document.ts` (export) + `lib/pdf/pdf-engine.tsx` (print). Hospital name/logo via template config/props, not hardcoded.
 
+## Agent workflow
+
+- **Interface session:** user-facing only. Understands the user, writes briefs, prompts the orchestrator, relays progress and blockers. Does not edit code, run builds, start servers, take screenshots, or test.
+- **Orchestrator:** one top-level T3 thread. Owns the plan, milestones, file ownership, subagent assignment, integration review, verification and commits. Model `opencode-go/deepseek-v4.1-flash` variant `max` for itself and every worker.
+- **Workers:** scoped implementation with non-overlapping file ownership. One workstream each. Run targeted checks and report evidence.
+- **Critic:** a separate top-level thread on `opencode-go/glm-5.3` variant `max`. Reviews screenshots and UX only. No code edits. The same critic thread re-reviews after fixes.
+- **Flow:** user → interface → orchestrator → workers. Results go worker → orchestrator → interface → user. The UI gate runs after functional work: the orchestrator captures screenshots, the interface passes them to the critic, the critic returns P0/P1/P2, the orchestrator implements, the interface sends new screenshots to the same critic, and the loop repeats until pass.
+- **Rules:** the interface never does execution work. The orchestrator never asks the user directly; it reports to the interface. No agent edits outside its ownership. Verification is evidence-based.
+
 ## Verify (run every time)
 ```
 npx tsc --noEmit
