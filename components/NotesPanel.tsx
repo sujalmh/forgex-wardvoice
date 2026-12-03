@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { BlockCard, type Block } from "@/components/BlockCard";
 import { RecorderWaves } from "@/components/RecorderWaves";
 import { TimeAgo } from "@/components/CasesClient";
+import { BackIcon, ChevronRightIcon, CloseIcon } from "@/components/icons";
 import { Elapsed } from "@/components/RunStatus";
 
 type KindFilter = "all" | "text" | "audio" | "image";
@@ -248,7 +249,7 @@ export function NotesPanel({
                 <img className="pending-thumb" src={p.preview} alt="" />
               ) : (
                 <span className={`kind-chip${p.file.type.startsWith("audio/") ? " kind-audio" : ""}`} aria-hidden="true">
-                  {p.file.type.startsWith("audio/") ? "VOICE" : p.file.name.toLowerCase().endsWith(".pdf") ? "PDF" : "FILE"}
+                  {p.file.type.startsWith("audio/") ? "Voice" : p.file.name.toLowerCase().endsWith(".pdf") ? "PDF" : "File"}
                 </span>
               )}
               <span className="pending-main">
@@ -325,7 +326,7 @@ export function NotesPanel({
                       </span>
                       {!open && preview && <span className="note-preview">{preview}</span>}
                     </span>
-                    <span className="note-chev" aria-hidden="true">›</span>
+                    <ChevronRightIcon className="note-chev" />
                   </button>
                 </div>
                 {open && (
@@ -355,7 +356,7 @@ export function NotesPanel({
         createPortal(
           <div className="lb-backdrop" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image preview ${gallery[lbIndex].title}`}>
             <span className="lb-count" aria-hidden="true">{lbIndex + 1} of {gallery.length}</span>
-            <button type="button" className="lb-x" onClick={() => setLightbox(null)} aria-label="Close preview">✕</button>
+            <button type="button" className="lb-x" onClick={() => setLightbox(null)} aria-label="Close preview"><CloseIcon /></button>
             {gallery.length > 1 && (
               <button
                 type="button"
@@ -366,7 +367,7 @@ export function NotesPanel({
                 }}
                 aria-label="Previous image"
               >
-                ‹
+                <BackIcon />
               </button>
             )}
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -386,7 +387,7 @@ export function NotesPanel({
                 }}
                 aria-label="Next image"
               >
-                ›
+                <ChevronRightIcon />
               </button>
             )}
           </div>,

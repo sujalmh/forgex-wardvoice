@@ -11,9 +11,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="topbar">
           <div className="topbar-inner">
-            <Link className="brand" href="/" prefetch>
+            <Link className="brand" href="/" prefetch aria-label="Discharge Reports">
               <span className="brand-mark" aria-hidden="true">+</span>
-              Discharge Reports
+              <span className="brand-name">Discharge Reports</span>
             </Link>
             <nav aria-label="Primary">
               <Link href="/" prefetch>Cases</Link>

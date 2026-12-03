@@ -632,7 +632,6 @@ export function VoiceRoom({
           </div>
           <div className="voice-head-side">
             <span className="voice-timer" aria-label="Elapsed time">{clock(elapsed)}</span>
-            <span className={provider ? "pill voice-pill" : "pill pill-todo"}>{provider === "heykhoala" ? "Hey Koala" : provider === "local" ? "Local voice" : "Connecting"}</span>
             <button
               type="button"
               className="btn btn-sm"
@@ -659,14 +658,12 @@ export function VoiceRoom({
 
         <div className="voice-transcript" ref={listRef} role="log" aria-live="polite" aria-relevant="additions text">
           {transcript.map((turn, index) => (
-            <div key={index} className={`voice-line voice-${turn.role}`}>
-              <span className="voice-who">{turn.role === "agent" ? "Agent" : "You"}</span>
+            <div key={index} className={`voice-line voice-${turn.role}`} aria-label={turn.role === "agent" ? "Agent" : "You"}>
               <p>{turn.text}</p>
             </div>
           ))}
           {interim && (
-            <div className="voice-line voice-clinician voice-interim">
-              <span className="voice-who">You</span>
+            <div className="voice-line voice-clinician voice-interim" aria-label="You">
               <p>{interim}</p>
             </div>
           )}

@@ -6,6 +6,7 @@ export const runtime = "nodejs";
 const MAX_BYTES = 10 * 1024 * 1024;
 
 export async function POST(req: Request) {
+  if (process.env.NODE_ENV === "production") return NextResponse.json({ error: "Not found" }, { status: 404 });
   const form = await req.formData().catch(() => null);
   const audio = form?.get("audio");
   const model = form?.get("model");

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ChevronRightIcon } from "@/components/icons";
 
 export type CaseSummary = {
   id: string;
@@ -29,8 +30,8 @@ export function timeAgo(iso: string): string {
   const h = Math.floor(min / 60);
   if (h < 24) return `${h}h ago`;
   const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
-  return new Date(iso).toLocaleDateString();
+  if (d < 7) return `${d}d ago`;
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 export function TimeAgo({ iso, className }: { iso: string; className?: string }) {
@@ -47,10 +48,10 @@ export function TimeAgo({ iso, className }: { iso: string; className?: string })
   );
 }
 
-function statusPill(status: string): { text: string; cls: string } {
-  if (status === "finalized") return { text: "Finalized", cls: "pill-finalized" };
-  if (status === "ready") return { text: "Ready to finalize", cls: "pill-ready" };
-  return { text: "Draft", cls: "pill-draft" };
+function statusMeta(status: string): { text: string; cls: string } {
+  if (status === "finalized") return { text: "Finalized", cls: "status-finalized" };
+  if (status === "ready") return { text: "Ready to finalize", cls: "status-ready" };
+  return { text: "Draft", cls: "status-draft" };
 }
 
 export function CasesClient({ cases }: { cases: CaseSummary[] }) {
@@ -123,14 +124,7 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
       <div className="cases-head">
         <div>
           <h1>Cases</h1>
-          <p>
-            Find, track and open discharge cases.{" "}
-            {cases.length > 0 && (
-              <>
-                {cases.length} total · {attentionCount} need{attentionCount === 1 ? "s" : ""} attention
-              </>
-            )}
-          </p>
+          <p>Find, track and open discharge cases.</p>
         </div>
         <Link className="btn btn-primary" href="/cases/new">
           + New case
@@ -153,7 +147,7 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
               </button>
             ))}
           </div>
-          <select className="select" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort cases">
+          <select className="select cases-sort" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort cases">
             <option value="updated-desc">Recently updated</option>
             <option value="attention">Needs attention first</option>
             <option value="updated-asc">Oldest first</option>
@@ -194,9 +188,9 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
       ) : (
         <ul className="cases-list">
           {visible.map((c) => {
-            const st = statusPill(c.status);
+            const st = statusMeta(c.status);
             return (
-              <li key={c.id} className={`case-row${c.needsAttention ? " attention" : ""}`}>
+              <li key={c.id} className="case-row">
                 <Link className="case-link" href={`/cases/${c.id}`} aria-label={`Open case ${c.title}`}>
                   <span style={{ minWidth: 0 }}>
                     <span className="case-title">{c.title}</span>
@@ -208,7 +202,7 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
                       <span>ID {c.id.slice(-6)}</span>
                     </span>
                   </span>
-                  <span className={`pill ${st.cls}`}>
+                  <span className={`case-status ${st.cls}`}>
                     <span className="dot" style={{ background: "currentColor" }} aria-hidden="true" />
                     {st.text}
                   </span>
@@ -229,7 +223,7 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
                   <span className="case-updated">
                     <TimeAgo iso={c.updatedAt} />
                   </span>
-                  <span className="case-chev" aria-hidden="true">›</span>
+                  <ChevronRightIcon className="case-chev" />
                 </Link>
               </li>
             );

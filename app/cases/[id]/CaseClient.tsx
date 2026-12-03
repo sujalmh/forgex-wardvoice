@@ -7,6 +7,7 @@ import type { Block } from "@/components/BlockCard";
 import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
+import { BackIcon, CheckIcon, ChevronRightIcon, MoreIcon } from "@/components/icons";
 import { VoiceRoom } from "@/components/VoiceRoom";
 import { Elapsed } from "@/components/RunStatus";
 import { OverflowMenu } from "@/components/OverflowMenu";
@@ -25,9 +26,9 @@ function stableJson(v: Record<string, unknown>): string {
 type SecFilter = "all" | "needs" | "todo" | "approved";
 
 const CASE_STATUS: Record<string, { text: string; cls: string }> = {
-  draft: { text: "Draft", cls: "pill-draft" },
-  ready: { text: "Ready to finalize", cls: "pill-ready" },
-  finalized: { text: "Finalized", cls: "pill-finalized" },
+  draft: { text: "Draft", cls: "status-draft" },
+  ready: { text: "Ready to finalize", cls: "status-ready" },
+  finalized: { text: "Finalized", cls: "status-finalized" },
 };
 
 function shortLabel(label: string): string {
@@ -577,7 +578,7 @@ export function CaseClient({
   const openField = openKey ? template.fields.find((f) => f.key === openKey) ?? null : null;
   const openIndex = openField ? template.fields.indexOf(openField) : -1;
   const nextAfter = (key: string) => template.fields.find((f) => f.key !== key && approvals[f.key] !== true)?.key ?? null;
-  const st = caseId ? CASE_STATUS[status] ?? { text: status, cls: "pill-draft" } : { text: "Unsaved draft", cls: "pill-draft" };
+  const st = caseId ? CASE_STATUS[status] ?? { text: status, cls: "status-draft" } : { text: "Unsaved draft", cls: "status-draft" };
   const hasText = blocks.some((b) => b.text.trim());
   const finalized = status === "finalized";
 
@@ -610,9 +611,12 @@ export function CaseClient({
   }
 
   const menuItems = [
+    ...(titleDirty ? [{ label: "Save case name", action: () => void saveTitle() }] : []),
+    ...(caseId && !finalized ? [{ label: "Voice room", action: () => setVoice({ mode: "intake" }) }] : []),
     ...(report ? [{ label: "Preview report", action: () => setPreviewOpen(true) }] : []),
     ...(report ? [{ label: "Export PDF", action: exportPdf }] : []),
     ...(report ? [{ label: "Mark all reviewed", action: approveAll }] : []),
+    ...(report && !finalized ? [{ label: "Save", action: () => void save() }] : []),
     { label: "Print", action: () => window.print() },
     ...(caseId ? [{ label: "Delete case", danger: true, action: removeCase }] : []),
   ];
@@ -657,10 +661,9 @@ export function CaseClient({
       <div className="screen-only">
         <div className="review-bar">
           <div className="review-bar-inner">
-            <Link href="/" className="back-link" aria-label="Back to all cases">‹ Cases</Link>
+            <Link href="/" className="back-link" aria-label="Back to all cases"><BackIcon /><span className="back-label">Cases</span></Link>
             <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
             <label className="template-pick hide-sm" title={report ? "Changing the template deletes the current report" : "Template used for this case"}>
-              <span className="eyebrow">Template</span>
               <select
                 className="select"
                 value={template.id}
@@ -670,17 +673,17 @@ export function CaseClient({
               >
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} v{t.version} · {t.fields.length} sections
+                    {t.name} v{t.version}
                   </option>
                 ))}
               </select>
             </label>
             {caseId && titleDirty && (
-              <button type="button" className="btn btn-sm" onClick={saveTitle} disabled={savingTitle}>
+              <button type="button" className="btn btn-sm title-save" onClick={saveTitle} disabled={savingTitle}>
                 {savingTitle ? "Saving…" : "Save"}
               </button>
             )}
-            <span className={`pill ${st.cls}`}>
+            <span className={`case-status ${st.cls}`}>
               <span className="dot" style={{ background: "currentColor" }} aria-hidden="true" />
               {st.text}
             </span>
@@ -696,7 +699,7 @@ export function CaseClient({
                 </span>
               ) : null}
             </span>
-            <div className="review-actions">
+            <div className="review-actions review-actions-desktop">
               {caseId && !finalized && !loading && (
                 <button type="button" className="btn btn-sm" onClick={() => setVoice({ mode: "intake" })}>
                   Voice room
@@ -731,7 +734,7 @@ export function CaseClient({
                         : "Lock this report as final"
                   }
                 >
-                  {finalizing ? "Finalizing…" : "✓ Finalize"}
+                  <CheckIcon /> {finalizing ? "Finalizing…" : "Finalize"}
                 </button>
               )}
               <button
@@ -742,7 +745,41 @@ export function CaseClient({
                 aria-expanded={menuOpen}
                 aria-label="More case actions"
               >
-                ⋯
+                <MoreIcon />
+              </button>
+            </div>
+            <div className="review-actions-mobile">
+              {finalized ? (
+                <button type="button" className="btn btn-sm btn-primary" onClick={reopen} disabled={reopening}>
+                  {reopening ? "Reopening…" : "Reopen"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={finalize}
+                  disabled={!report || finalizing || completion < 100}
+                  title={
+                    !report
+                      ? "Generate the report first"
+                      : completion < 100
+                        ? `Review all sections first (${template.fields.length - approvedCount} left)`
+                        : "Lock this report as final"
+                  }
+                >
+                  <CheckIcon />
+                  {finalizing ? "Finalizing…" : "Finalize"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label="More case actions"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+              >
+                <MoreIcon />
               </button>
             </div>
           </div>
@@ -772,7 +809,7 @@ export function CaseClient({
           )}
           {mic.error && <p className="banner banner-error" role="alert">{mic.error}</p>}
 
-          <div className="review-grid">
+          <div className={`review-grid${report ? " has-report" : ""}`}>
             <div className="review-main">
             <div className="review-top">
               {report ? (
@@ -786,11 +823,6 @@ export function CaseClient({
                       <div className={`progress${completion === 100 ? " done" : ""}`} role="progressbar" aria-valuenow={completion} aria-valuemin={0} aria-valuemax={100} aria-label="Sections reviewed">
                         <div style={{ width: `${completion}%` }} />
                       </div>
-                    </div>
-                    <div className="status-counts">
-                      <span><span className="dot" style={{ background: "var(--amber-dot)" }} aria-hidden="true" />{counts.needs} need review</span>
-                      <span><span className="dot" style={{ background: "var(--faint)" }} aria-hidden="true" />{counts.todo} not reviewed</span>
-                      <span><span className="dot" style={{ background: "var(--green-dot)" }} aria-hidden="true" />{counts.approved} reviewed</span>
                     </div>
                   </div>
                 </section>
@@ -860,7 +892,7 @@ export function CaseClient({
                   <>
                     <p><strong>Next:</strong> review {shortLabel(nextField.label)} ({template.fields.indexOf(nextField) + 1} of {template.fields.length}).</p>
                     <button type="button" className="btn btn-sm btn-primary" onClick={() => setOpenKey(nextField.key)}>
-                      Review next ›
+                      Review next <ChevronRightIcon />
                     </button>
                   </>
                 ) : dirty ? (
@@ -874,7 +906,7 @@ export function CaseClient({
                   <>
                     <p><strong>All reviewed and saved.</strong> Finalize the report when ready — this locks it for print.</p>
                     <button type="button" className="btn btn-sm btn-primary" onClick={finalize} disabled={finalizing}>
-                      {finalizing ? "Finalizing…" : "✓ Finalize report"}
+                      <CheckIcon /> {finalizing ? "Finalizing…" : "Finalize report"}
                     </button>
                   </>
                 )}

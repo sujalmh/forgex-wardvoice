@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { CloseIcon } from "@/components/icons";
 import { useRecorder } from "@/components/useRecorder";
 import { RecorderWaves } from "@/components/RecorderWaves";
 import { Elapsed } from "@/components/RunStatus";
@@ -56,14 +57,14 @@ export function SectionSheet({
   });
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+    <div className="sheet-backdrop drawer-backdrop" onClick={onClose}>
+      <div className="sheet drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="sheet-head">
           <div>
             <div className="muted">Section {number}</div>
             <div className="sheet-title">{title}</div>
           </div>
-          <button type="button" className="btn" onClick={onClose} aria-label="Close">✕</button>
+          <button type="button" className="btn" onClick={onClose} aria-label="Close"><CloseIcon /></button>
         </div>
         <textarea
           className="textarea sheet-text"

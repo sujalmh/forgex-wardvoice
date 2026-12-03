@@ -145,7 +145,6 @@ export function VisionTestClient({ models }: { models: string[] }) {
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
-            <span className="muted">use default.</span>
           </div>
 
           <div style={{ marginTop: 14 }}>

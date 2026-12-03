@@ -1,4 +1,5 @@
 "use client";
+import { ChevronRightIcon } from "@/components/icons";
 
 export type RowStatus = "approved" | "needs" | "todo";
 
@@ -34,7 +35,7 @@ export function SectionRow({
         <span className="dot" aria-hidden="true" />
         {m.text}
       </span>
-      <span className="sec-chev" aria-hidden="true">›</span>
+      <ChevronRightIcon className="sec-chev" />
     </button>
   );
 }
