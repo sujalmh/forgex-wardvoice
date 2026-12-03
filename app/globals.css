@@ -675,3 +675,41 @@ body { font-size: 14px; }
 @media (max-width: 600px) {
   .voice-transcript { min-height: 160px; max-height: 40dvh; }
 }
+
+/* N1: fixed home columns so status/progress/timestamp share origins. */
+@media (min-width: 760px) {
+  .case-link { grid-template-columns: minmax(0, 1fr) 132px 190px 104px 16px; }
+  .case-status { justify-self: start; }
+  .case-progress { justify-self: start; width: 100%; min-width: 0; }
+  .case-updated { justify-self: end; text-align: right; }
+}
+
+/* N3: section numbers stay neutral; green is the row status only. */
+.sec-num,
+.status-needs .sec-num,
+.status-approved .sec-num {
+  background: var(--surface-2); border-color: var(--line); color: var(--muted);
+}
+
+/* N4: mobile section rows give the title the width, status below it. */
+@media (max-width: 640px) {
+  .sec-row {
+    display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px;
+    grid-template-areas: "num main chev" "num status chev";
+    column-gap: 10px; row-gap: 3px; align-items: start; padding: 10px 12px;
+  }
+  .sec-num { grid-area: num; margin-top: 1px; }
+  .sec-main { grid-area: main; min-width: 0; }
+  .sec-status { grid-area: status; justify-self: start; font-size: 12px; }
+  .sec-chev { grid-area: chev; align-self: center; }
+}
+
+/* N2: mobile section sheet fits without an inner scrollbar. */
+@media (max-width: 767px) {
+  .sheet.drawer { padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sheet.drawer .sheet-head { margin-bottom: 10px; }
+  .sheet.drawer .sheet-text { min-height: 96px; height: 96px; }
+  .sheet.drawer .fb-block { margin-top: 10px; padding-top: 10px; }
+  .sheet.drawer .fb-block .textarea { min-height: 72px; height: 72px; }
+  .sheet.drawer .sheet-actions { margin-top: 10px; gap: 8px; }
+}

@@ -16,8 +16,8 @@
     { "key": "condition_on_discharge", "label": "11. Condition on discharge", "type": "textarea", "hint": "condition and vitals at discharge" },
     { "key": "further_advice", "label": "12. Further advice on discharge", "type": "textarea", "hint": "discharge medications and follow-up advice" },
     { "key": "seek_help_if", "label": "13. Seek medical help if following symptoms occur", "type": "textarea", "hint": "warning symptoms that require returning" },
-    { "key": "handed_over_by", "label": "14. Discharge summary explained and handed over by", "type": "textarea", "hint": "name and designation of the clinician handing over" },
-    { "key": "handed_over_to", "label": "15. Discharge summary explained and handed over to", "type": "textarea", "hint": "name and designation of the person receiving handover" },
+    { "key": "handed_over_by", "label": "14. Counselled and handed over by", "type": "textarea", "hint": "name and designation of the clinician handing over" },
+    { "key": "handed_over_to", "label": "15. Handed over to", "type": "textarea", "hint": "name and designation of the person receiving handover" },
     { "key": "cross_consultation", "label": "16. Cross consultation", "type": "textarea", "hint": "other departments or specialists consulted" },
     { "key": "consultation_unit", "label": "17. Consultation unit", "type": "textarea", "hint": "department or unit responsible for the admission" }
   ]
