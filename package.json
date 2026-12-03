@@ -11,8 +11,10 @@
     "vercel-build": "if [ \"$VERCEL_ENV\" = \"production\" ]; then node scripts/migrate.mjs; fi && prisma generate && next build"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1184.0",
     "@aws-sdk/client-s3": "^3.1132.0",
     "@prisma/client": "6.19.3",
+    "livekit-client": "^2.26.2",
     "next": "16.3.5",
     "pdfjs-dist": "^5.7.284",
     "pdfkit": "^0.20.2",

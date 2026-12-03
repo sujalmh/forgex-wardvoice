@@ -4,7 +4,7 @@
 Web app (Next.js + TypeScript + Prisma + local Postgres) for English discharge reports.
 Cloud LLM/STT/OCR. Image OCR is config-gated and disabled until an OCR provider is set. No bookmarking. No redact util (was only for images/OCR).
 
-Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by the audio model + image blocks OCR'd to text) -> Generate (LLM structured output over combined blocks) -> Edit -> Save / Print PDF.
+Core flow: Case notes as ordered blocks (typed text blocks + mic/upload audio blocks transcribed by the audio model + image blocks OCR'd to text) -> optional voice room interview -> Generate (LLM structured output over combined blocks + transcript) -> Edit -> Save / Print PDF.
 
 Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_v2` (15 sections); the case stores its chosen `templateId`. Code must allow adding templates without pipeline rewrite.
 
@@ -14,6 +14,7 @@ Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_
 - Local disk `uploads/` for audio (path in DB only)
 - Cloud: OpenCode Go (OpenAI-compatible v2 endpoint, `LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1`, `LLM_MODEL=deepseek-v4.1-flash`, `x-opencode-session` per request) for extraction and image OCR; audio transcription via `AUDIO_STT_MODEL` (default `mimo-v2.6-flash`, same Go endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
 - PDF: one template-driven renderer (`lib/pdf/document.ts` for export, `lib/pdf/pdf-engine.tsx` for print preview)
+- Voice room: `lib/voice/` provider layer; local browser voice is default, Hey Koala Web Call is env-gated (`HEYKOALA_*`, `APP_BASE_URL`, `HEYKOALA_LIVEKIT_URL`). Bedrock Converse is used for reasoning when `BEDROCK_MODEL_ID` + AWS credentials exist; otherwise OpenCode Go. Voice sessions/transcripts persist in `VoiceSession`; never store the room token.
 
 ## Working Principles (must follow)
 1. No overengineering. MVP only. No queues, no auth roles, no S3.
@@ -32,6 +33,7 @@ Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_
 - Frontend: server components by default, client only for scratchpad editor / form. No extra state libs.
 - DB: Prisma migrations only. No raw SQL unless required.
 - Notes are `Block` rows (`caseId, kind: text|audio|image, title, text, audioPath?, imagePath?, position`). Generate combines blocks in order; empty blocks are skipped. Never store note text anywhere else.
+- Voice: the interview prompt is built from the template schema and review flags; one question per turn; no invented facts. Sessions store provider/mode/section/status/transcript only — never the room token. Section rooms update only their section and reset its approval.
 - Image OCR: `lib/ai/ocr.ts` gated by `imageOcrEnabled()`; no UI and 503 until `IMAGE_OCR_PROVIDER` + `IMAGE_OCR_MODEL` are set. Never mock OCR output.
 - LLM: must request JSON schema, allow `null` for missing fields, never invent labs/meds. Prompt lives in `lib/templates/<id>.prompt.ts`.
 - PDF: schema-driven `lib/pdf/document.ts` (export) + `lib/pdf/pdf-engine.tsx` (print). Hospital name/logo via template config/props, not hardcoded.

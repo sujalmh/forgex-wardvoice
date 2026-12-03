@@ -63,4 +63,88 @@ export const config = {
   get hospitalName() {
     return optional("HOSPITAL_NAME", "General Hospital");
   },
+  get bedrockRegion() {
+    return optional("BEDROCK_REGION", "ap-south-1");
+  },
+  get bedrockModelId() {
+    return process.env.BEDROCK_MODEL_ID || "";
+  },
+  get bedrockMaxTokens() {
+    return Number(optional("BEDROCK_MAX_TOKENS", "4096"));
+  },
+  get bedrockTemperature() {
+    return Number(optional("BEDROCK_TEMPERATURE", "0.2"));
+  },
+  get bedrockGuardrailId() {
+    return process.env.BEDROCK_GUARDRAIL_ID || "";
+  },
+  get bedrockGuardrailVersion() {
+    return process.env.BEDROCK_GUARDRAIL_VERSION || "";
+  },
+  get bedrockUseDefaultCredentials() {
+    return process.env.BEDROCK_USE_DEFAULT_CREDENTIALS === "true";
+  },
+  get awsAccessKeyId() {
+    return process.env.AWS_ACCESS_KEY_ID || "";
+  },
+  get awsSecretAccessKey() {
+    return process.env.AWS_SECRET_ACCESS_KEY || "";
+  },
+  get awsSessionToken() {
+    return process.env.AWS_SESSION_TOKEN || "";
+  },
+  get heykhoalaBaseUrl() {
+    return process.env.HEYKOALA_BASE_URL || "";
+  },
+  get heykhoalaApiKey() {
+    return process.env.HEYKOALA_API_KEY || "";
+  },
+  get heykhoalaLivekitUrl() {
+    return process.env.HEYKOALA_LIVEKIT_URL || "";
+  },
+  get heykhoalaTemperature() {
+    return Number(optional("HEYKOALA_TEMPERATURE", "0.3"));
+  },
+  get heykhoalaMaxCallDuration() {
+    return Number(optional("HEYKOALA_MAX_CALL_DURATION", "480"));
+  },
+  get heykhoalaMaxSilenceSeconds() {
+    return Number(optional("HEYKOALA_MAX_SILENCE_SECONDS", "60"));
+  },
+  get heykhoalaInactivityTimeout() {
+    return Number(optional("HEYKOALA_INACTIVITY_TIMEOUT", "30"));
+  },
+  get heykhoalaInactivityMessage() {
+    return optional("HEYKOALA_INACTIVITY_MESSAGE", "Are you still there?");
+  },
+  get heykhoalaLlmProvider() {
+    return process.env.HEYKOALA_LLM_PROVIDER || "";
+  },
+  get heykhoalaLlmModel() {
+    return process.env.HEYKOALA_LLM_MODEL || "";
+  },
+  get heykhoalaSttProvider() {
+    return process.env.HEYKOALA_STT_PROVIDER || "";
+  },
+  get heykhoalaSttModel() {
+    return process.env.HEYKOALA_STT_MODEL || "";
+  },
+  get heykhoalaTtsProvider() {
+    return process.env.HEYKOALA_TTS_PROVIDER || "";
+  },
+  get heykhoalaTtsModel() {
+    return process.env.HEYKOALA_TTS_MODEL || "";
+  },
+  get heykhoalaNoiseCancellation() {
+    return process.env.HEYKOALA_NOISE_CANCELLATION === "true";
+  },
+  get heykhoalaNoiseCancellationProvider() {
+    return optional("HEYKOALA_NOISE_CANCELLATION_PROVIDER", "krisp");
+  },
+  get heykhoalaNoiseCancellationLevel() {
+    return Number(optional("HEYKOALA_NOISE_CANCELLATION_LEVEL", "100"));
+  },
+  get appBaseUrl() {
+    return process.env.APP_BASE_URL || "";
+  },
 };

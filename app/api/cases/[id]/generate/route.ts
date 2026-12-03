@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { updateCase, isFinalized, caseTemplateId } from "@/lib/cases";
 import { saveReport } from "@/lib/reports";
-import { listBlocks, combinedText, MAX_NOTES_CHARS } from "@/lib/blocks";
+import { MAX_NOTES_CHARS } from "@/lib/blocks";
+import { caseSourceText } from "@/lib/case-source";
 import { extractReport } from "@/lib/ai/extract";
 import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 
@@ -12,7 +13,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   try {
     const template = getTemplate((await caseTemplateId(id)) ?? DEFAULT_TEMPLATE_ID);
-    const scratchpadText = combinedText(await listBlocks(id));
+    const scratchpadText = await caseSourceText(id);
     if (!scratchpadText.trim()) return NextResponse.json({ error: "Add at least one note with text first" }, { status: 400 });
     if (scratchpadText.length > MAX_NOTES_CHARS) {
       return NextResponse.json(

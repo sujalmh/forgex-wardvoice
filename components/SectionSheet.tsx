@@ -14,6 +14,8 @@ export function SectionSheet({
   onChange,
   onToggle,
   onImprove,
+  onDiscuss,
+  discussDisabled,
   onApproveNext,
   onClose,
 }: {
@@ -26,6 +28,8 @@ export function SectionSheet({
   onChange: (v: string | null) => void;
   onToggle: () => void;
   onImprove: (feedback: string) => void;
+  onDiscuss: () => void;
+  discussDisabled?: boolean;
   onApproveNext: () => void;
   onClose: () => void;
 }) {
@@ -124,6 +128,9 @@ export function SectionSheet({
           {(speechError || mic.error) && <p className="banner banner-error">{speechError || mic.error}</p>}
         </div>
         <div className="sheet-actions">
+          <button type="button" className="btn" onClick={onDiscuss} disabled={busy || discussDisabled}>
+            Discuss this section
+          </button>
           <button type="button" className="btn" onClick={onToggle}>
             {approved ? "Undo review" : "Mark reviewed"}
           </button>

@@ -80,10 +80,10 @@ const NEGATION_STOP = new Set([
 ]);
 
 const MISSING_CHECKS: { id: string; label: string; re: RegExp }[] = [
-  { id: "age", label: "patient age or sex", re: /\b\d{1,3}\s*\/\s*[mf]\b|\b\d{1,3}\s*(?:y|yr|yrs|year|years|mo|month|months)\b|\b(male|female|boy|girl|infant|newborn)\b/i },
-  { id: "dates", label: "admission or discharge dates", re: /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/i },
+  { id: "age", label: "patient age or sex", re: /\b\d{1,3}\s*\/\s*[mf]\b|\b\d{1,3}\s*[- ]?\s*(?:y|yr|yrs|year|years|y\/o)\b|\b\d{1,3}-year-old\b|\b(male|female|boy|girl|infant|newborn)\b/i },
+  { id: "dates", label: "admission or discharge dates", re: /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b\d{4}-\d{1,2}-\d{1,2}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/i },
   { id: "diagnosis", label: "a diagnosis or impression", re: /\b(diagnos\w*|impression|assessment|provisional)\b/i },
-  { id: "meds", label: "medications", re: /\b(tab|tabs|cap|caps|syp|susp|inj|injection|tablet|capsule|rx|prescri\w*|dose|dosage)\b/i },
+  { id: "meds", label: "medications", re: /\b(tab|tabs|cap|caps|syp|susp|inj|injection|tablet|capsule|rx|prescri\w*|medication\w*|medicine\w*|drug\w*|dose|dosage)\b/i },
   { id: "labs", label: "lab results", re: /\b(hb|hgb|wbc|rbc|platelets?|creatinine|bun|sodium|potassium|glucose|hba1c|crp|esr|tsh|bilirubin|ast|alt|inr)\b|\d+(?:[.,]\d+)?\s*(?:g\/dl|mg\/dl|mmol\/l|\/mm3|iu\/l|%)/i },
   { id: "vitals", label: "vital signs", re: /\b(bp|blood pressure|hr|heart rate|pulse|temp|temperature|spo2|o2 sat|rr|respiratory rate)\b/i },
   { id: "allergies", label: "allergies", re: /\b(allerg\w*|nkda)\b/i },
@@ -91,6 +91,22 @@ const MISSING_CHECKS: { id: string; label: string; re: RegExp }[] = [
   { id: "condition", label: "the condition at discharge", re: /\b(discharg\w*|stable|improved|afebrile)\b/i },
   { id: "course", label: "the hospital course or treatment given", re: /\b(course|treated|started|given|administered|therapy|procedure|surgery)\b/i },
 ];
+
+const DIAGNOSIS_KEYS = ["final_diagnosis", "diagnosis", "discussion", "assessment", "impression"];
+
+function reportCoversTopic(id: string, data?: Record<string, string | null>): boolean {
+  if (id !== "diagnosis" || !data) return false;
+  return DIAGNOSIS_KEYS.some((key) => Boolean(data[key]?.trim()));
+}
+
+export function missingTopics(
+  source: string,
+  data?: Record<string, string | null>
+): { id: string; label: string }[] {
+  return MISSING_CHECKS.filter((check) => !check.re.test(source) && !reportCoversTopic(check.id, data)).map(
+    ({ id, label }) => ({ id, label })
+  );
+}
 
 function negationTargets(source: string): string[] {
   const out = new Set<string>();
@@ -135,8 +151,8 @@ export function reviewFlags(source: string, data: Record<string, string | null>)
     }
   }
 
-  for (const check of MISSING_CHECKS) {
-    if (!check.re.test(source)) flags.push({ kind: "missing", detail: `Notes do not mention ${check.label}` });
+  for (const topic of missingTopics(source, data)) {
+    flags.push({ kind: "missing", detail: `Notes do not mention ${topic.label}` });
   }
 
   for (const phrase of negationTargets(source)) {

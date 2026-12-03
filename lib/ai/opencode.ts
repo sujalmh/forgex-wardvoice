@@ -49,6 +49,7 @@ export async function chat(opts: {
   sessionId: string;
   apiKey?: string;
   baseUrl?: string;
+  json?: boolean;
 }): Promise<string> {
   let res: Response;
   try {
@@ -58,7 +59,7 @@ export async function chat(opts: {
       body: JSON.stringify({
         model: opts.model,
         messages: opts.messages,
-        response_format: { type: "json_object" },
+        ...(opts.json === false ? {} : { response_format: { type: "json_object" } }),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getReport } from "@/lib/reports";
-import { listBlocks, combinedText, MAX_NOTES_CHARS } from "@/lib/blocks";
+import { MAX_NOTES_CHARS } from "@/lib/blocks";
+import { caseSourceText } from "@/lib/case-source";
 import { improveField } from "@/lib/ai/extract";
 import { getTemplate } from "@/lib/templates/registry";
 import { isFinalized } from "@/lib/cases";
@@ -21,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!getTemplate(report.templateId).fields.some((f) => f.key === key)) {
       return NextResponse.json({ error: `Unknown field ${key}` }, { status: 400 });
     }
-    const scratchpadText = combinedText(await listBlocks(id));
+    const scratchpadText = await caseSourceText(id);
     if (!scratchpadText.trim()) return NextResponse.json({ error: "Add at least one note with text first" }, { status: 400 });
     if (scratchpadText.length > MAX_NOTES_CHARS) {
       return NextResponse.json({ error: `Notes are too long. Keep the combined notes under ${MAX_NOTES_CHARS} characters.` }, { status: 400 });

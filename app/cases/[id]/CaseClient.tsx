@@ -7,6 +7,7 @@ import type { Block } from "@/components/BlockCard";
 import { NotesPanel, type ProcessingJob } from "@/components/NotesPanel";
 import { SectionRow, type RowStatus } from "@/components/SectionRow";
 import { SectionSheet } from "@/components/SectionSheet";
+import { VoiceRoom } from "@/components/VoiceRoom";
 import { Elapsed } from "@/components/RunStatus";
 import { OverflowMenu } from "@/components/OverflowMenu";
 import { useRecorder } from "@/components/useRecorder";
@@ -106,6 +107,7 @@ export function CaseClient({
   const [showAllFlags, setShowAllFlags] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [voice, setVoice] = useState<{ mode: "intake" } | { mode: "section"; sectionKey: string } | null>(null);
   const [secFilter, setSecFilter] = useState<SecFilter>("all");
   const mic = useRecorder(postAudio);
 
@@ -412,6 +414,9 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Save failed");
       setReport(json);
+      // The server persists only true approvals; mirror that shape so a
+      // successful save does not leave a phantom dirty state.
+      setApprovals((json.approvals ?? {}) as Record<string, boolean>);
       setSavedAt(json.updatedAt);
       return true;
     } catch (e) {
@@ -540,6 +545,21 @@ export function CaseClient({
       setImproveKey(null);
       endRun("improve");
     }
+  }
+
+  function applyVoiceResult({ report: voiceReport, value }: { report?: ReportRow; value?: string | null }) {
+    if (voiceReport) {
+      setReport(voiceReport);
+      setDraft(voiceReport.data);
+      setApprovals(voiceReport.approvals ?? {});
+      setStatus("ready");
+      setSavedAt(voiceReport.updatedAt);
+    }
+    if (value !== undefined && voice?.mode === "section") {
+      setDraft((d) => ({ ...d, [voice.sectionKey]: value }));
+      setApprovals((a) => ({ ...a, [voice.sectionKey]: false }));
+    }
+    setVoice(null);
   }
 
   const counts = useMemo(() => {
@@ -677,6 +697,11 @@ export function CaseClient({
               ) : null}
             </span>
             <div className="review-actions">
+              {caseId && !finalized && !loading && (
+                <button type="button" className="btn btn-sm" onClick={() => setVoice({ mode: "intake" })}>
+                  Voice room
+                </button>
+              )}
               {report && (
                 <>
                   <button type="button" className="btn btn-sm hide-sm" onClick={() => setPreviewOpen(true)}>Preview</button>
@@ -940,8 +965,30 @@ export function CaseClient({
           onChange={(v) => changeField(openField.key, v)}
           onToggle={() => toggleApprove(openField.key)}
           onImprove={(fb) => improveField(openField.key, fb)}
+          onDiscuss={() => {
+            setOpenKey(null);
+            setVoice({ mode: "section", sectionKey: openField.key });
+          }}
+          discussDisabled={finalized}
           onApproveNext={() => approveAndNext(openField.key)}
           onClose={() => setOpenKey(null)}
+        />
+      )}
+
+      {voice && caseId && (
+        <VoiceRoom
+          caseId={caseId}
+          caseTitle={title}
+          mode={voice.mode}
+          sectionKey={voice.mode === "section" ? voice.sectionKey : undefined}
+          sectionLabel={
+            voice.mode === "section"
+              ? shortLabel(template.fields.find((f) => f.key === voice.sectionKey)?.label ?? voice.sectionKey)
+              : undefined
+          }
+          currentValue={voice.mode === "section" ? draft[voice.sectionKey] ?? null : null}
+          onClose={() => setVoice(null)}
+          onApplied={applyVoiceResult}
         />
       )}
 
