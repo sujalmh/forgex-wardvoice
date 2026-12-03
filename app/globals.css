@@ -158,7 +158,10 @@ body {
   align-items: center;
 }
 .case-link:hover { background: var(--surface-2); }
-.case-title { font-weight: 700; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.case-title {
+  display: block; min-width: 0;
+  font-weight: 700; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .case-sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; display: flex; gap: 8px; flex-wrap: wrap; }
 .case-side { display: flex; align-items: center; gap: 10px; }
 .case-progress { display: flex; align-items: center; gap: 8px; min-width: 150px; }
@@ -193,7 +196,7 @@ body {
 .case-title-input {
   border: none; background: transparent; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em;
   padding: 4px 2px; min-width: 120px; flex: 1 1 160px; max-width: 340px; color: var(--ink); font-family: inherit;
-  border-radius: 4px;
+  border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .case-title-input:hover { background: var(--surface-2); }
 .case-title-input:focus { outline: 2px solid var(--accent); outline-offset: 0; background: var(--surface); }
@@ -712,4 +715,18 @@ body { font-size: 14px; }
   .sheet.drawer .fb-block { margin-top: 10px; padding-top: 10px; }
   .sheet.drawer .fb-block .textarea { min-height: 72px; height: 72px; }
   .sheet.drawer .sheet-actions { margin-top: 10px; gap: 8px; }
+}
+
+/* P1: mobile home cards give the title the full row before status. */
+@media (max-width: 759px) {
+  .case-link {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "main main" "status status" "progress updated";
+    column-gap: 16px; row-gap: 4px;
+  }
+  .case-main { grid-area: main; min-width: 0; }
+  .case-status { grid-area: status; justify-self: start; }
+  .case-progress { grid-area: progress; min-width: 0; }
+  .case-updated { grid-area: updated; justify-self: end; }
+  .case-chev { display: none; }
 }

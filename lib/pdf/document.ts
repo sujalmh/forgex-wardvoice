@@ -42,7 +42,7 @@ export function renderDischargePdf(
 
     for (const f of template.fields) {
       const value = (data[f.key] ?? "").trim();
-      doc.font("Helvetica-Bold").fontSize(11).text(f.label);
+      doc.font("Helvetica-Bold").fontSize(12).text(f.label);
       doc.moveDown(0.25);
       doc.font("Helvetica").fontSize(10.5).text(value || "—");
       doc.moveDown(0.75);

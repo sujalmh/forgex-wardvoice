@@ -192,7 +192,7 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
             return (
               <li key={c.id} className="case-row">
                 <Link className="case-link" href={`/cases/${c.id}`} aria-label={`Open case ${c.title}`}>
-                  <span style={{ minWidth: 0 }}>
+                  <span className="case-main">
                     <span className="case-title">{c.title}</span>
                     <span className="case-sub">
                       <span>
