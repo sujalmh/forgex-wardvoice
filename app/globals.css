@@ -798,3 +798,7 @@ body { font-size: 14px; }
   .review-next p { flex: none; }
   .review-next .btn { width: 100%; }
 }
+
+.case-footer { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); text-align: right; }
+.danger-link { color: var(--red-ink); }
+.danger-link:hover { color: var(--red-ink); text-decoration: underline; }

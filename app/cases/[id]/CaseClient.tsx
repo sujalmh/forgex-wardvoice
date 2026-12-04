@@ -816,58 +816,50 @@ export function CaseClient({
               )}
             </div>
 
-            <section className="panel review-sections" aria-label="Report sections">
-              <div className="panel-head">
-                <h2>Report sections{report ? ` · ${template.fields.length}` : ""}</h2>
-                {report && nextKey !== null && (
-                  <button type="button" className="link-btn" style={{ marginLeft: "auto" }} onClick={approveAll}>
-                    Mark all reviewed
-                  </button>
-                )}
-              </div>
+            {report && (
+              <section className="panel review-sections" aria-label="Report sections">
+                <div className="panel-head">
+                  <h2>Report sections · {template.fields.length}</h2>
+                  {nextKey !== null && (
+                    <button type="button" className="link-btn" style={{ marginLeft: "auto" }} onClick={approveAll}>
+                      Mark all reviewed
+                    </button>
+                  )}
+                </div>
                 <div className="panel-body">
-                  {!report ? (
-                    <p className="muted" style={{ margin: 0 }}>
-                      {loading
-                        ? `Extracting ${template.fields.length} sections — this can take a minute.`
-                        : `No report generated yet. ${template.fields.length} sections will appear here after generation.`}
-                    </p>
-                  ) : (
-                  <>
-                    <div className="seg" role="group" aria-label="Filter sections by review status" style={{ marginBottom: 10 }}>
-                      {secFilters.map((f) => (
-                        <button key={f.key} type="button" aria-pressed={secFilter === f.key} onClick={() => setSecFilter(f.key)}>
-                          {f.label}
-                        </button>
-                      ))}
+                  <div className="seg" role="group" aria-label="Filter sections by review status" style={{ marginBottom: 10 }}>
+                    {secFilters.map((f) => (
+                      <button key={f.key} type="button" aria-pressed={secFilter === f.key} onClick={() => setSecFilter(f.key)}>
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  {filteredFields.length === 0 ? (
+                    <div className="notes-empty">
+                      {secFilter === "approved"
+                        ? "No reviewed sections yet — open a section to review it."
+                        : secFilter === "needs"
+                          ? "Nothing needs review. Every completed section is reviewed."
+                          : "No unreviewed sections — everything has been started or reviewed."}
                     </div>
-                    {filteredFields.length === 0 ? (
-                      <div className="notes-empty">
-                        {secFilter === "approved"
-                          ? "No reviewed sections yet — open a section to review it."
-                          : secFilter === "needs"
-                            ? "Nothing needs review. Every completed section is reviewed."
-                            : "No unreviewed sections — everything has been started or reviewed."}
-                      </div>
-                    ) : (
-                      <ul className="sec-list">
-                        {filteredFields.map((f) => (
-                          <li key={f.key}>
-                            <SectionRow
-                              index={template.fields.indexOf(f)}
-                              title={shortLabel(f.label)}
-                              preview={previewOf(draft[f.key])}
-                              status={rowStatus(approvals[f.key] === true, draft[f.key])}
-                              onOpen={() => setOpenKey(f.key)}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                )}
-              </div>
-            </section>
+                  ) : (
+                    <ul className="sec-list">
+                      {filteredFields.map((f) => (
+                        <li key={f.key}>
+                          <SectionRow
+                            index={template.fields.indexOf(f)}
+                            title={shortLabel(f.label)}
+                            preview={previewOf(draft[f.key])}
+                            status={rowStatus(approvals[f.key] === true, draft[f.key])}
+                            onOpen={() => setOpenKey(f.key)}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+            )}
             </div>
             <aside className="review-side" aria-label="Notes column">
               <NotesPanel
@@ -886,6 +878,13 @@ export function CaseClient({
               />
             </aside>
           </div>
+          {caseId && (
+            <div className="case-footer">
+              <button type="button" className="link-btn danger-link" onClick={() => void removeCase()}>
+                Delete case
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
