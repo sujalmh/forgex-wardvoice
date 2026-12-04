@@ -51,7 +51,7 @@ export function CaseClient({
   templates,
   initialTemplateId,
 }: {
-  id: string | null;
+  id: string;
   hospitalName: string;
   imageEnabled: boolean;
   initialTitle: string;
@@ -63,11 +63,8 @@ export function CaseClient({
   initialTemplateId: string;
 }) {
   const router = useRouter();
-  const [caseId, setCaseId] = useState(id);
-  const [templateId, setTemplateId] = useState(initialTemplateId);
-  const template = templates.find((t) => t.id === templateId) ?? templates[0];
-  const caseIdRef = useRef(id);
-  const creating = useRef<Promise<string> | null>(null);
+  const caseId = id;
+  const template = templates.find((t) => t.id === initialTemplateId) ?? templates[0];
   const saveInFlight = useRef(false);
   const [title, setTitle] = useState(initialTitle);
   const [titleBase, setTitleBase] = useState(initialTitle);
@@ -109,14 +106,6 @@ export function CaseClient({
   const [secFilter, setSecFilter] = useState<SecFilter>("all");
   const mic = useRecorder(postAudio);
 
-  // The template is chosen once, before the case exists; existing cases keep it.
-  function changeTemplate(nextId: string) {
-    if (caseId || nextId === templateId) return;
-    setTemplateId(nextId);
-    setDraft({});
-    setApprovals({});
-  }
-
   async function saveTitle() {
     if (!caseId || !titleDirty || savingTitle) return;
     setSavingTitle(true);
@@ -138,45 +127,10 @@ export function CaseClient({
     }
   }
 
-  // No DB row exists until the first real input; creation is lazy and deduped.
-  // Navigation stays out of here on purpose: replacing /cases/new mid-flight
-  // remounts this component with a server-fetched (still empty) block list,
-  // wiping the just-transcribed note from view until refresh. Callers navigate
-  // via syncUrl only after their block is stored.
-  async function ensureCase(): Promise<string> {
-    if (caseIdRef.current) return caseIdRef.current;
-    if (!creating.current) {
-      creating.current = (async () => {
-        const res = await fetch("/api/cases", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title, templateId }),
-        });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "Could not create case");
-        caseIdRef.current = json.id as string;
-        setCaseId(json.id);
-        return json.id as string;
-      })().finally(() => {
-        creating.current = null;
-      });
-    }
-    return creating.current;
-  }
-
-  // After the first block lands, move from /cases/new to the real URL. The
-  // server fetch for the new URL then includes the block, so the remount
-  // shows it instead of dropping it.
-  function syncUrl(cid: string) {
-    if (typeof window !== "undefined" && window.location.pathname.endsWith("/cases/new")) {
-      router.replace(`/cases/${cid}`);
-    }
-  }
-
   async function addText() {
     setError("");
     try {
-      const cid = await ensureCase();
+      const cid = id;
       const res = await fetch(`/api/cases/${cid}/blocks`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -185,7 +139,6 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Could not add note");
       setBlocks((b) => [...b, json]);
-      syncUrl(cid);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add note");
     }
@@ -199,7 +152,7 @@ export function CaseClient({
     }
     setAudioJob({ fileName: file.name || "audio", startedAt: Date.now() });
     try {
-      const cid = await ensureCase();
+      const cid = id;
       const fd = new FormData();
       fd.append("audio", file);
       const res = await fetch(`/api/cases/${cid}/blocks/audio`, { method: "POST", body: fd });
@@ -207,7 +160,6 @@ export function CaseClient({
       if (!res.ok) throw new Error(json?.error ?? `Transcription failed (${res.status})`);
       if (!json) throw new Error("Transcription failed");
       setBlocks((b) => [...b, json]);
-      syncUrl(cid);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Transcription failed");
     } finally {
@@ -217,7 +169,7 @@ export function CaseClient({
 
   async function uploadImageBlob(blob: Blob, filename: string) {
     if (blob.size > MAX_UPLOAD_BYTES) throw new Error(tooLargeMessage("Image"));
-    const cid = await ensureCase();
+    const cid = id;
     const fd = new FormData();
     fd.append("image", blob, filename);
     const res = await fetch(`/api/cases/${cid}/blocks/image`, { method: "POST", body: fd });
@@ -225,7 +177,6 @@ export function CaseClient({
     if (!res.ok) throw new Error(json?.error ?? `Image OCR failed (${res.status})`);
     if (!json) throw new Error("Image OCR failed");
     setBlocks((b) => [...b, json]);
-    syncUrl(cid);
   }
 
   async function postImage(file: File) {
@@ -296,7 +247,7 @@ export function CaseClient({
   async function importTxt(file: File) {
     setError("");
     try {
-      const cid = await ensureCase();
+      const cid = id;
       const res = await fetch(`/api/cases/${cid}/blocks`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -305,7 +256,6 @@ export function CaseClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Import failed");
       setBlocks((b) => [...b, json]);
-      syncUrl(cid);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Import failed");
     }
@@ -641,70 +591,39 @@ export function CaseClient({
   return (
     <div>
       <div className="screen-only">
-        {caseId ? (
-          <div className="case-head">
-            <div className="case-head-row">
-              <Link href="/" className="back-link" aria-label="Back to all cases"><BackIcon /><span className="back-label">Cases</span></Link>
-              <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
-              <div className="case-head-foot">
-                <div className="case-head-meta">
-                  <span className={`case-status ${st.cls}`}>
-                    <span className="dot" style={{ background: "currentColor" }} aria-hidden="true" />
-                    {st.text}
-                  </span>
-                  <span className={`save-state${saving || savingTitle ? " saving" : ""}`}>
-                    {saving || savingTitle ? (
-                      <><span className="spin" aria-hidden="true" /> Saving…</>
-                    ) : savedAt ? (
-                      <>Saved <TimeAgo iso={savedAt} /></>
-                    ) : null}
-                  </span>
-                </div>
-                <div className="case-actions">
-                  {report && (
-                    <button type="button" className="btn btn-sm" onClick={() => setPreviewOpen(true)}>
-                      View PDF
-                    </button>
-                  )}
-                  {finalized && (
-                    <button type="button" className="btn btn-sm" onClick={reopen} disabled={reopening}>
-                      {reopening ? "Reopening…" : "Reopen"}
-                    </button>
-                  )}
-                </div>
+        <div className="case-head">
+          <div className="case-head-row">
+            <Link href="/" className="back-link" aria-label="Back to all cases"><BackIcon /><span className="back-label">Cases</span></Link>
+            <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
+            <div className="case-head-foot">
+              <div className="case-head-meta">
+                <span className={`case-status ${st.cls}`}>
+                  <span className="dot" style={{ background: "currentColor" }} aria-hidden="true" />
+                  {st.text}
+                </span>
+                <span className={`save-state${saving || savingTitle ? " saving" : ""}`}>
+                  {saving || savingTitle ? (
+                    <><span className="spin" aria-hidden="true" /> Saving…</>
+                  ) : savedAt ? (
+                    <>Saved <TimeAgo iso={savedAt} /></>
+                  ) : null}
+                </span>
+              </div>
+              <div className="case-actions">
+                {report && (
+                  <button type="button" className="btn btn-sm" onClick={() => setPreviewOpen(true)}>
+                    View PDF
+                  </button>
+                )}
+                {finalized && (
+                  <button type="button" className="btn btn-sm" onClick={reopen} disabled={reopening}>
+                    {reopening ? "Reopening…" : "Reopen"}
+                  </button>
+                )}
               </div>
             </div>
           </div>
-        ) : (
-          <div className="container new-case-intro">
-            <div className="template-options" role="radiogroup" aria-label="Discharge template">
-              {templates.map((t) => (
-                <label key={t.id} className={`template-option${templateId === t.id ? " selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name="template"
-                    value={t.id}
-                    checked={templateId === t.id}
-                    onChange={() => changeTemplate(t.id)}
-                  />
-                  <span className="template-option-main">
-                    <span className="template-option-name">{t.name} v{t.version}</span>
-                    <span className="template-option-meta">{t.fields.length} sections</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            <label className="new-case-name">
-              <span className="eyebrow">Case name</span>
-              <input
-                className="input"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Community-acquired pneumonia"
-              />
-            </label>
-          </div>
-        )}
+        </div>
 
         {runs.length > 0 && (
           <div className="run-strip" role="status" aria-live="polite">

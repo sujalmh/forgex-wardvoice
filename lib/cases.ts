@@ -21,8 +21,8 @@ export function listCaseSummaries() {
   });
 }
 
-export function createCase(title: string | undefined, templateId?: string) {
-  return prisma.case.create({ data: { title: title || "Untitled case", ...(templateId ? { templateId } : {}) } });
+export function createCase(title: string, templateId?: string) {
+  return prisma.case.create({ data: { title, ...(templateId ? { templateId } : {}) } });
 }
 
 export function getCase(id: string) {
