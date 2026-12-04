@@ -162,16 +162,14 @@ export function NotesPanel({
       <div className="panel-head">
         <h2>Notes{blocks.length > 0 ? ` (${blocks.length})` : ""}</h2>
         {onVoiceRoom && (
-          <button type="button" className="link-btn" onClick={onVoiceRoom}>
+          <button type="button" className="link-btn" style={{ marginLeft: "auto" }} onClick={onVoiceRoom}>
             Voice room
           </button>
         )}
-        <span style={{ marginLeft: "auto" }} className="muted">
-          {kind !== "all" || visible.length !== blocks.length ? `Showing ${visible.length} of ${blocks.length}` : newestFirst ? "Newest first" : "Oldest first"}
-        </span>
         <button
           type="button"
           className="link-btn"
+          style={{ marginLeft: onVoiceRoom ? 0 : "auto" }}
           onClick={() => setNewestFirst((v) => !v)}
           aria-label={newestFirst ? "Sort oldest first" : "Sort newest first"}
         >
