@@ -25,6 +25,7 @@ function asSummary(value: unknown): VoiceSummary {
   if (typeof s.reportId === "string") summary.reportId = s.reportId;
   if (typeof s.value === "string" || s.value === null) summary.value = s.value;
   if (typeof s.currentValue === "string" || s.currentValue === null) summary.currentValue = s.currentValue;
+  if (typeof s.noteId === "string") summary.noteId = s.noteId;
   if (typeof s.error === "string") summary.error = s.error;
   if (typeof s.callId === "string") summary.callId = s.callId;
   return summary;
@@ -45,7 +46,7 @@ function toView(row: {
   return {
     id: row.id,
     caseId: row.caseId,
-    provider: row.provider as VoiceProviderName,
+    provider: row.provider === "heykhoala" ? "heykhoala" : "heykhoala_mock",
     mode: row.mode as VoiceMode,
     sectionKey: row.sectionKey,
     status: row.status as VoiceStatus,

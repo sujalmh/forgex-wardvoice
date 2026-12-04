@@ -3,8 +3,8 @@ import { getCase, isFinalized } from "@/lib/cases";
 import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 import { config } from "@/lib/config";
 import { createVoiceSession, setVoiceRoomName, setVoiceStatus } from "@/lib/voice/sessions";
-import { startInterview } from "@/lib/voice/interview";
 import { heykhoalaEnabled, startHeyKoalaRoom } from "@/lib/voice/heykhoala";
+import { startHeyKoalaMockRoom } from "@/lib/voice/heykhoala-mock";
 import type { VoiceMode, VoiceStartResult } from "@/lib/voice/types";
 
 const MAX_CURRENT_VALUE_CHARS = 20_000;
@@ -19,8 +19,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const body = await req.json().catch(() => null);
   const mode: VoiceMode = body?.mode;
-  if (mode !== "intake" && mode !== "section") {
-    return NextResponse.json({ error: "mode must be intake or section" }, { status: 400 });
+  if (mode !== "intake" && mode !== "section" && mode !== "note") {
+    return NextResponse.json({ error: "mode must be intake, section or note" }, { status: 400 });
   }
 
   let sectionKey: string | undefined;
@@ -45,16 +45,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
   }
 
-  const provider = heykhoalaEnabled() ? "heykhoala" : "local";
+  const useReal = config.voiceProvider === "heykhoala";
+  if (useReal && !heykhoalaEnabled()) {
+    return NextResponse.json({ error: "Hey Koala voice is not configured" }, { status: 503 });
+  }
+
+  const provider = useReal ? "heykhoala" : "heykhoala_mock";
   const session = await createVoiceSession({ caseId: id, provider, mode, sectionKey, currentValue });
 
-  if (provider === "local") {
+  if (!useReal) {
     try {
-      const firstMessage = await startInterview(session.id);
-      const result: VoiceStartResult = { sessionId: session.id, provider: "local", firstMessage };
+      const room = await startHeyKoalaMockRoom({ sessionId: session.id });
+      const result: VoiceStartResult = {
+        sessionId: session.id,
+        provider: "heykhoala_mock",
+        firstMessage: room.firstMessage,
+        callId: room.callId,
+        roomName: room.roomName,
+        agentName: room.agentName,
+      };
       return NextResponse.json(result, { status: 201 });
     } catch (e) {
-      console.error("local voice room start failed", e instanceof Error ? e.message : "unknown error");
+      console.error("mock voice room start failed", e instanceof Error ? e.message : "unknown error");
       await setVoiceStatus(session.id, "failed", { error: "Could not start the voice room" });
       return NextResponse.json({ error: "Could not start the voice room" }, { status: 502 });
     }

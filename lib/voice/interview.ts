@@ -1,6 +1,6 @@
 import { extractReport, improveField } from "../ai/extract";
 import { complete } from "../ai/providers";
-import { combinedText, MAX_NOTES_CHARS } from "../blocks";
+import { combinedText, createBlock, MAX_NOTES_CHARS } from "../blocks";
 import { caseSourceText } from "../case-source";
 import { getCase, updateCase } from "../cases";
 import { saveReport } from "../reports";
@@ -68,6 +68,12 @@ function asApprovals(value: unknown): Record<string, boolean> {
   return value as Record<string, boolean>;
 }
 
+function noteTitle(text: string): string {
+  const first = text.trim().split(/(?<=[.!?])\s+/)[0] ?? text.trim();
+  const cleaned = first.replace(/^note[:\s-]*/i, "").trim() || "Voice note";
+  return cleaned.length > 90 ? `${cleaned.slice(0, 89).trimEnd()}…` : cleaned;
+}
+
 async function loadContext(session: VoiceSessionView): Promise<InterviewContext> {
   const kase = await getCase(session.caseId);
   if (!kase) throw new Error("Case not found");
@@ -109,6 +115,9 @@ function nextTopic(ctx: InterviewContext): { id: string; label: string } | undef
 }
 
 function buildFirstMessage(session: VoiceSessionView, ctx: InterviewContext): string {
+  if (session.mode === "note") {
+    return `Let's add a note to "${ctx.title}". What should this note record?`;
+  }
   if (session.mode === "section") {
     return `Let's update the ${ctx.sectionLabel} section. What should be added or corrected?`;
   }
@@ -118,6 +127,16 @@ function buildFirstMessage(session: VoiceSessionView, ctx: InterviewContext): st
 }
 
 function buildSystemPrompt(session: VoiceSessionView, ctx: InterviewContext): string {
+  if (session.mode === "note") {
+    return [
+      `You are WardVoice, the clinical note assistant for the case "${ctx.title}".`,
+      "The clinician is dictating a new note through you. Ask exactly ONE focused question per turn, at most about 25 words. Never invent, assume, or add clinical facts.",
+      "Capture what the clinician actually says, including relevant negatives, doses, dates, and follow-up. Ask a clarifying question only when a value or unit is ambiguous.",
+      "If the clinician says they are done, says 'that is all', or asks to finish, reply with a one-line closing and set done true. After 10 clinician turns, wrap up and set done true.",
+      `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
+      'Return JSON only: {"reply": string, "done": boolean}.',
+    ].join("\n\n");
+  }
   const fields = ctx.template.fields
     .map((f) => `- ${f.label} (${f.key})${f.hint ? `: ${f.hint}` : ""}`)
     .join("\n");
@@ -245,6 +264,33 @@ export async function completeVoiceSession(sessionId: string): Promise<VoiceEndR
     // Include this room's clinician turns before it is marked completed; prior
     // completed intake rooms are already in the shared source.
     const source = (await caseSourceText(session.caseId, session.id)).slice(0, MAX_NOTES_CHARS);
+
+    if (session.mode === "note") {
+      const clinicianTurns = session.transcript
+        .filter((entry) => entry.role === "clinician")
+        .map((entry) => entry.text.trim())
+        .filter(Boolean);
+      if (!clinicianTurns.length) {
+        await setVoiceStatus(sessionId, "completed");
+        return { status: "completed" };
+      }
+      const text = clinicianTurns.join("\n").slice(0, 100_000);
+      const block = await createBlock(kase.id, { kind: "text", title: noteTitle(text), text });
+      await setVoiceStatus(sessionId, "completed", { noteId: block.id });
+      return {
+        status: "completed",
+        note: {
+          id: block.id,
+          kind: block.kind,
+          title: block.title,
+          text: block.text,
+          audioPath: block.audioPath,
+          imagePath: block.imagePath,
+          position: block.position,
+          createdAt: block.createdAt.toISOString(),
+        },
+      };
+    }
 
     if (session.mode === "intake") {
       const template = getTemplate(kase.templateId);

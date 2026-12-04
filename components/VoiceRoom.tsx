@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "livekit-client";
 import { useBodyScrollLock } from "@/components/useBodyScrollLock";
 
-type VoiceMode = "intake" | "section";
-type Provider = "local" | "heykhoala";
+type VoiceMode = "intake" | "section" | "note";
+type Provider = "heykhoala_mock" | "heykhoala";
 type ReportPayload = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; updatedAt: string };
-type VoiceResult = { report?: ReportPayload; value?: string | null };
+type VoiceNote = { id: string; kind: string; title: string; text: string; audioPath: string | null; imagePath: string | null; position: number; createdAt: string };
+type VoiceResult = { report?: ReportPayload; value?: string | null; note?: VoiceNote };
 type Phase = "starting" | "active" | "finishing" | "failed";
 type AgentState = "starting" | "connected" | "listening" | "thinking" | "speaking";
 type Turn = { role: "agent" | "clinician"; text: string };
-type SessionSummary = { reportId?: string; value?: string | null; error?: string; currentValue?: string | null };
+type SessionSummary = { reportId?: string; value?: string | null; noteId?: string; error?: string; currentValue?: string | null };
 type SessionState = {
   id: string;
   caseId: string;
@@ -27,9 +28,10 @@ type StartResponse = {
   sessionId: string;
   provider: Provider;
   firstMessage?: string;
-  token?: string;
+  callId?: string;
   roomName?: string;
   agentName?: string;
+  token?: string;
   livekitUrl?: string;
   error?: string;
 };
@@ -37,6 +39,7 @@ type EndResponse = {
   status?: "active" | "processing" | "analyzing" | "completed" | "failed";
   report?: ReportPayload;
   value?: string | null;
+  note?: VoiceNote;
   error?: string;
 };
 
@@ -323,6 +326,18 @@ export function VoiceRoom({
       applyResult({ value: session.summary?.value ?? null });
       return;
     }
+    if (session.mode === "note") {
+      const noteId = session.summary?.noteId;
+      if (!noteId) {
+        applyResult({});
+        return;
+      }
+      const res = await fetch(`/api/blocks/${noteId}`);
+      const note = (await res.json().catch(() => null)) as VoiceNote | null;
+      if (!res.ok || !note?.id) throw new Error("The note could not be loaded");
+      applyResult({ note });
+      return;
+    }
     const res = await fetch(`/api/cases/${caseId}/reports/latest`);
     const json = await res.json().catch(() => null);
     const report = (json?.report ?? json) as ReportPayload | null;
@@ -385,6 +400,10 @@ export function VoiceRoom({
       if (!res.ok) throw new Error(json?.error ?? "Could not finish the voice room");
       endedRef.current = true;
       if (json?.status === "completed") {
+        if (mode === "note") {
+          applyResult(json.note ? { note: json.note } : {});
+          return;
+        }
         if (mode === "section") {
           applyResult({ value: json.value ?? null });
           return;
@@ -517,7 +536,7 @@ export function VoiceRoom({
       if (!live()) return;
       sessionRef.current = json.sessionId;
       setProvider(json.provider);
-      if (json.provider === "local") {
+      if (json.provider === "heykhoala_mock") {
         startedRef.current = true;
         activeRef.current = true;
         setPhase("active");
@@ -626,11 +645,13 @@ export function VoiceRoom({
       >
         <div className="voice-head">
           <div className="voice-head-main">
-            <div className="eyebrow">Voice room · {mode === "intake" ? "Full report" : "Section"}</div>
+            <div className="eyebrow">
+              Voice room · {mode === "intake" ? "Full report" : mode === "section" ? "Section" : "New note"}
+            </div>
             <h2 className="voice-title" id="voice-room-title">
-              {mode === "section" ? sectionLabel ?? "Section" : caseTitle}
+              {mode === "section" ? sectionLabel ?? "Section" : mode === "note" ? "New note" : caseTitle}
             </h2>
-            {mode === "section" && <div className="voice-sub">{caseTitle}</div>}
+            {(mode === "section" || mode === "note") && <div className="voice-sub">{caseTitle}</div>}
           </div>
           <div className="voice-head-side">
             <span className="voice-timer" aria-label="Elapsed time">{clock(elapsed)}</span>

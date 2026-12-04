@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getVoiceSessionView, setVoiceStatus } from "@/lib/voice/sessions";
 import { completeVoiceSession } from "@/lib/voice/interview";
 import type { VoiceEndResult } from "@/lib/voice/types";
+import { getBlock } from "@/lib/blocks";
 
 export async function POST(_: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
@@ -12,6 +13,21 @@ export async function POST(_: Request, { params }: { params: Promise<{ sessionId
     const result: VoiceEndResult = { status: "completed" };
     if (session.mode === "section" && session.summary.value !== undefined) {
       result.value = session.summary.value;
+    }
+    if (session.mode === "note" && session.summary.noteId) {
+      const block = await getBlock(session.summary.noteId);
+      if (block) {
+        result.note = {
+          id: block.id,
+          kind: block.kind,
+          title: block.title,
+          text: block.text,
+          audioPath: block.audioPath,
+          imagePath: block.imagePath,
+          position: block.position,
+          createdAt: block.createdAt.toISOString(),
+        };
+      }
     }
     return NextResponse.json(result);
   }

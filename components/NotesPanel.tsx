@@ -2,26 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BlockCard, type Block } from "@/components/BlockCard";
-import { RecorderWaves } from "@/components/RecorderWaves";
 import { TimeAgo } from "@/components/CasesClient";
 import { BackIcon, ChevronRightIcon, CloseIcon } from "@/components/icons";
 import { Elapsed } from "@/components/RunStatus";
 
 type KindFilter = "all" | "text" | "audio" | "image";
-
-export type Recorder = {
-  recording: boolean;
-  paused: boolean;
-  stopped: boolean;
-  seconds: number;
-  levels: number[];
-  start: () => void;
-  pause: () => void;
-  resume: () => void;
-  stop: () => void;
-  submit: () => void;
-  retry: () => void;
-};
 
 export type ProcessingJob = { fileName: string; startedAt: number; label?: string };
 
@@ -48,26 +33,24 @@ export function NotesPanel({
   audioJob,
   imageJob,
   imageEnabled,
-  recorder,
   onAdd,
   onUploadFiles,
+  onVoiceNote,
   onDelete,
   onMove,
   onSaveBlock,
-  onVoiceRoom,
 }: {
   blocks: Block[];
   caseId: string | null;
   audioJob: ProcessingJob | null;
   imageJob: ProcessingJob | null;
   imageEnabled: boolean;
-  recorder: Recorder;
   onAdd: () => void;
   onUploadFiles: (files: File[]) => void;
+  onVoiceNote?: () => void;
   onDelete: (id: string) => void;
   onMove: (fullIndex: number, dir: -1 | 1) => void;
   onSaveBlock: (id: string, patch: { title: string; text: string }) => void;
-  onVoiceRoom?: () => void;
 }) {
   const [kind, setKind] = useState<KindFilter>("all");
   const [newestFirst, setNewestFirst] = useState(false);
@@ -161,15 +144,10 @@ export function NotesPanel({
     <section className="panel" aria-label="Clinical notes">
       <div className="panel-head">
         <h2>Notes{blocks.length > 0 ? ` (${blocks.length})` : ""}</h2>
-        {onVoiceRoom && (
-          <button type="button" className="link-btn" style={{ marginLeft: "auto" }} onClick={onVoiceRoom}>
-            Voice room
-          </button>
-        )}
         <button
           type="button"
           className="link-btn"
-          style={{ marginLeft: onVoiceRoom ? 0 : "auto" }}
+          style={{ marginLeft: "auto" }}
           onClick={() => setNewestFirst((v) => !v)}
           aria-label={newestFirst ? "Sort oldest first" : "Sort newest first"}
         >
@@ -177,45 +155,17 @@ export function NotesPanel({
         </button>
       </div>
 
-      {recorder.recording || recorder.stopped ? (
-        <div className="rec-bar">
-          {recorder.stopped ? (
-            <>
-              <span className="rec-state">Recorded · {recorder.seconds}s</span>
-              <button type="button" className="btn btn-sm" onClick={recorder.retry} disabled={!!audioJob}>Retry</button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={!!audioJob}>Submit</button>
-            </>
-          ) : recorder.paused ? (
-            <>
-              <span className="rec-state">Paused · {recorder.seconds}s</span>
-              <button type="button" className="btn btn-sm" onClick={recorder.resume}>Resume</button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={recorder.submit} disabled={!!audioJob}>Submit</button>
-            </>
-          ) : (
-            <>
-              <span className="rec-indicator">
-                <span className="rec-dot" aria-hidden="true" />
-                <span className="rec-timer">{recorder.seconds}s</span>
-                <RecorderWaves levels={recorder.levels} active />
-              </span>
-              <button type="button" className="btn btn-sm" onClick={recorder.pause}>Pause</button>
-              <button type="button" className="btn btn-sm" onClick={recorder.stop}>Stop</button>
-            </>
-          )}
-        </div>
-      ) : (
-        <div className="notes-actions">
-          <button type="button" className="btn" onClick={recorder.start} disabled={!!audioJob}>
-            Dictate
-          </button>
-          <button type="button" className="btn" onClick={onAdd}>
-            + Note
-          </button>
-          <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busy}>
-            Upload
-          </button>
-        </div>
-      )}
+      <div className="notes-actions">
+        <button type="button" className="btn" onClick={onVoiceNote} disabled={!onVoiceNote}>
+          Voice note
+        </button>
+        <button type="button" className="btn" onClick={onAdd}>
+          + Note
+        </button>
+        <button type="button" className="btn" onClick={() => uploadRef.current?.click()} disabled={busy}>
+          Upload
+        </button>
+      </div>
       <div className="notes-sub-actions">
         <div className="seg" role="group" aria-label="Filter notes by type">
           {(

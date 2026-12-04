@@ -132,7 +132,6 @@ body {
 .banner-info { background: var(--accent-soft); color: var(--accent-dark); border-color: #bfe0e0; }
 
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.rec-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--red-dot); margin-right: 2px; }
 .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 240ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -299,21 +298,6 @@ body {
 .notes-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; padding: 12px 14px 4px; }
 .notes-actions .btn { padding-left: 6px; padding-right: 6px; }
 
-/* Recorder takes over the action row while capturing, so the current take is unambiguous. */
-.rec-bar {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 12px 14px 4px;
-}
-.rec-bar .btn { margin-left: auto; }
-.rec-bar .btn + .btn { margin-left: 0; }
-.rec-state { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.rec-indicator { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
-.rec-timer { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 34px; color: var(--ink); }
-.rec-waves { display: inline-flex; align-items: center; gap: 2px; height: 22px; }
-.rec-wave-bar { width: 3px; min-height: 3px; background: var(--red-dot); border-radius: 999px; transition: height 180ms linear, opacity 180ms linear; }
-.rec-wave-bar:nth-child(3n) { opacity: 0.75; }
-.rec-wave-bar:nth-child(3n+1) { opacity: 0.9; }
-
 .note-head-wrap { display: flex; align-items: center; gap: 8px; padding-left: 10px; }
 .note-head-wrap .note-head { flex: 1; min-width: 0; padding-left: 2px; }
 .pending-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 14px 10px; }
@@ -333,8 +317,6 @@ body {
 .link-btn { border: none; background: none; color: var(--accent); font-size: 12.5px; font-weight: 700; cursor: pointer; padding: 6px 2px; font-family: inherit; white-space: nowrap; }
 .link-btn:hover { color: var(--accent-dark); text-decoration: underline; }
 .link-btn:disabled { color: var(--faint); cursor: not-allowed; text-decoration: none; }
-.btn-recording { background: var(--red-bg); border-color: var(--red-dot); color: var(--red-ink); }
-.btn-recording:hover:not(:disabled) { background: var(--red-bg); border-color: var(--red-dot); }
 .notes-scroll { padding: 0 14px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; max-height: 340px; overflow-y: auto; }
 @media (min-width: 1024px) { .notes-scroll { padding-top: 2px; } }
 .note-row { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
@@ -1137,9 +1119,6 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .note-editor { background: var(--surface-2); border-top-color: var(--line); padding: 12px; }
 .note-editor .input, .note-editor .textarea { font-size: 13px; }
 .kind-chip { font-weight: 600; letter-spacing: 0; border-radius: 5px; text-transform: none; }
-.rec-bar { padding: 14px 16px 8px; }
-.rec-timer { font-weight: 600; }
-.rec-wave-bar { background: var(--danger); }
 .pending-list { padding: 0 16px 12px; gap: 8px; }
 .pending-row { background: var(--surface-2); border-color: var(--line); border-radius: 8px; }
 .thumb-btn { border-color: var(--line); border-radius: 7px; background: var(--surface-2); }

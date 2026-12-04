@@ -93,6 +93,9 @@ export const config = {
   get awsSessionToken() {
     return process.env.AWS_SESSION_TOKEN || "";
   },
+  get voiceProvider() {
+    return optional("VOICE_PROVIDER", "heykhoala_mock");
+  },
   get heykhoalaBaseUrl() {
     return process.env.HEYKOALA_BASE_URL || "";
   },

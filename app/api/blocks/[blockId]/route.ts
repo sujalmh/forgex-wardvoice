@@ -9,6 +9,13 @@ async function lockedBlock(blockId: string) {
   return { block, locked: await isFinalized(block.caseId) };
 }
 
+export async function GET(_: Request, { params }: { params: Promise<{ blockId: string }> }) {
+  const { blockId } = await params;
+  const block = await getBlock(blockId);
+  if (!block) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json(block);
+}
+
 export async function PUT(req: Request, { params }: { params: Promise<{ blockId: string }> }) {
   const { blockId } = await params;
   const body = await req.json().catch(() => ({}));

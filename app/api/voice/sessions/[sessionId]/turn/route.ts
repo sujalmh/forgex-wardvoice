@@ -15,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ session
 
   const session = await getVoiceSessionView(sessionId);
   if (!session) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (session.provider !== "local" || session.status !== "active") {
+  if (session.provider !== "heykhoala_mock" || session.status !== "active") {
     return NextResponse.json({ error: "Session is not accepting local turns" }, { status: 409 });
   }
 

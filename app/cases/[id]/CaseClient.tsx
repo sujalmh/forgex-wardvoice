@@ -11,7 +11,6 @@ import { BackIcon, CheckIcon, ChevronRightIcon } from "@/components/icons";
 import { caseStatusMeta } from "@/lib/case-status";
 import { VoiceRoom } from "@/components/VoiceRoom";
 import { Elapsed } from "@/components/RunStatus";
-import { useRecorder } from "@/components/useRecorder";
 import { useBodyScrollLock } from "@/components/useBodyScrollLock";
 import { TimeAgo } from "@/components/CasesClient";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
@@ -95,7 +94,6 @@ export function CaseClient({
       return next;
     });
   }
-  const busyAudio = audioJob !== null;
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.updatedAt : null);
   const [flags, setFlags] = useState<ReviewFlag[]>(initialFlags);
@@ -103,9 +101,10 @@ export function CaseClient({
   const [showAllFlags, setShowAllFlags] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [voice, setVoice] = useState<{ mode: "intake" } | { mode: "section"; sectionKey: string } | null>(null);
+  const [voice, setVoice] = useState<
+    { mode: "intake" } | { mode: "section"; sectionKey: string } | { mode: "note" } | null
+  >(null);
   const [secFilter, setSecFilter] = useState<SecFilter>("all");
-  const mic = useRecorder(postAudio);
   useBodyScrollLock(previewOpen);
 
   async function saveTitle() {
@@ -478,7 +477,18 @@ export function CaseClient({
     }
   }
 
-  function applyVoiceResult({ report: voiceReport, value }: { report?: ReportRow; value?: string | null }) {
+  function applyVoiceResult({
+    report: voiceReport,
+    value,
+    note,
+  }: {
+    report?: ReportRow;
+    value?: string | null;
+    note?: Block;
+  }) {
+    if (note) {
+      setBlocks((b) => [...b, note]);
+    }
     if (voiceReport) {
       setReport(voiceReport);
       setDraft(voiceReport.data);
@@ -612,6 +622,11 @@ export function CaseClient({
                 </span>
               </div>
               <div className="case-actions">
+                {!report && !finalized && (
+                  <button type="button" className="btn btn-sm" onClick={() => setVoice({ mode: "intake" })}>
+                    Voice intake
+                  </button>
+                )}
                 {report && (
                   <button type="button" className="btn btn-sm" onClick={() => setPreviewOpen(true)}>
                     View PDF
@@ -643,7 +658,6 @@ export function CaseClient({
 
         <div className="container-wide">
           {error && <p className="banner banner-error" role="alert">{error}</p>}
-          {mic.error && <p className="banner banner-error" role="alert">{mic.error}</p>}
 
           <div className={`review-grid${report ? " has-report" : ""}`}>
             <div className="review-main">
@@ -679,10 +693,7 @@ export function CaseClient({
                           <button type="button" className="btn btn-sm btn-primary" onClick={addText}>+ Add note</button>
                         </>
                       ) : !hasText ? (
-                        <>
-                          <p><strong>Notes need content.</strong> Write, dictate or upload at least one note with text to enable Generate.</p>
-                          <button type="button" className="btn btn-sm" onClick={mic.start} disabled={busyAudio}>Dictate a note</button>
-                        </>
+                        <p><strong>Notes need content.</strong> Write or upload at least one note with text to enable Generate.</p>
                       ) : (
                         <>
                           <p><strong>{blocks.length} note{blocks.length === 1 ? "" : "s"} ready.</strong> Generate the discharge report to begin section review.</p>
@@ -802,13 +813,12 @@ export function CaseClient({
                 audioJob={audioJob}
                 imageJob={imageJob}
                 imageEnabled={imageEnabled}
-                recorder={mic}
                 onAdd={addText}
                 onUploadFiles={postFiles}
+                onVoiceNote={!finalized ? () => setVoice({ mode: "note" }) : undefined}
                 onDelete={removeBlock}
                 onMove={moveBlock}
                 onSaveBlock={saveBlock}
-                onVoiceRoom={caseId && !finalized ? () => setVoice({ mode: "intake" }) : undefined}
               />
             </aside>
           </div>

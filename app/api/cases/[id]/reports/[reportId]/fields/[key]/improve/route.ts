@@ -7,7 +7,7 @@ import { getTemplate } from "@/lib/templates/registry";
 import { isFinalized } from "@/lib/cases";
 import { z } from "zod";
 
-// Revise one section from clinician feedback (typed or dictated).
+// Revise one section from clinician feedback.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string; reportId: string; key: string }> }) {
   const { id, reportId, key } = await params;
   const body = await req.json().catch(() => ({}));
