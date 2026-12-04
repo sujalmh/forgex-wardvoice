@@ -116,13 +116,6 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
 
   return (
     <div>
-      <div className="cases-head">
-        <h1>Cases</h1>
-        <Link className="btn btn-primary" href="/cases/new">
-          + New case
-        </Link>
-      </div>
-
       {cases.length > 0 && (
         <div className="cases-toolbar" role="search">
           <input
@@ -165,9 +158,6 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
             <span>3 · Review sections</span>
             <span>4 · Finalize</span>
           </div>
-          <Link className="btn btn-primary" href="/cases/new">
-            + Create first case
-          </Link>
         </div>
       ) : visible.length === 0 ? (
         <div className="empty-box">

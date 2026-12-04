@@ -677,10 +677,6 @@ export function CaseClient({
           </div>
         ) : (
           <div className="container new-case-intro">
-            <Link href="/" className="back-link new-case-back" aria-label="Back to all cases">
-              <BackIcon /><span className="back-label">Cases</span>
-            </Link>
-            <h1>New discharge case</h1>
             <div className="template-options" role="radiogroup" aria-label="Discharge template">
               {templates.map((t) => (
                 <label key={t.id} className={`template-option${templateId === t.id ? " selected" : ""}`}>
