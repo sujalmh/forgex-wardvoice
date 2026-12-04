@@ -3,6 +3,8 @@ import { getCase } from "@/lib/cases";
 import { config } from "@/lib/config";
 import { imageOcrEnabled } from "@/lib/ai/ocr";
 import { getTemplate, hasTemplate, listTemplates, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
+import { caseSourceText } from "@/lib/case-source";
+import { reviewFlags } from "@/lib/review-flags";
 import { CaseClient } from "./CaseClient";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +16,8 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   // Ignore reports written by a template that is no longer registered.
   const latest = c.reports.find((r) => hasTemplate(r.templateId)) ?? null;
   const templateId = latest ? latest.templateId : hasTemplate(c.templateId) ? c.templateId : DEFAULT_TEMPLATE_ID;
+  const initialFlags =
+    latest && latest.data ? reviewFlags(await caseSourceText(id), latest.data as Record<string, string | null>) : [];
   return (
     <CaseClient
       key={c.id}
@@ -33,6 +37,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
             }
           : null
       }
+      initialFlags={initialFlags}
       templates={listTemplates()}
       initialTemplateId={templateId}
     />

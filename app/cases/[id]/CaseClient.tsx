@@ -47,6 +47,7 @@ export function CaseClient({
   initialBlocks,
   initialStatus,
   initialReport,
+  initialFlags,
   templates,
   initialTemplateId,
 }: {
@@ -57,6 +58,7 @@ export function CaseClient({
   initialBlocks: Block[];
   initialStatus: string;
   initialReport: ReportRow | null;
+  initialFlags: ReviewFlag[];
   templates: TemplateDefinition[];
   initialTemplateId: string;
 }) {
@@ -98,7 +100,8 @@ export function CaseClient({
   const busyAudio = audioJob !== null;
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(initialReport ? initialReport.updatedAt : null);
-  const [flags, setFlags] = useState<ReviewFlag[]>([]);
+  const [flags, setFlags] = useState<ReviewFlag[]>(initialFlags);
+  const flagsKey = useRef(initialReport ? stableJson(initialReport.data) : null);
   const [showAllFlags, setShowAllFlags] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -598,8 +601,12 @@ export function CaseClient({
   useEffect(() => {
     if (!caseId || !report) {
       setFlags([]);
+      flagsKey.current = null;
       return;
     }
+    const key = stableJson(report.data);
+    if (key === flagsKey.current) return;
+    flagsKey.current = key;
     let alive = true;
     fetch(`/api/cases/${caseId}/flags`)
       .then((r) => (r.ok ? r.json() : { flags: [] }))
@@ -636,33 +643,35 @@ export function CaseClient({
       <div className="screen-only">
         {caseId ? (
           <div className="case-head">
-            <div className="case-head-title">
+            <div className="case-head-row">
               <Link href="/" className="back-link" aria-label="Back to all cases"><BackIcon /><span className="back-label">Cases</span></Link>
               <input className="case-title-input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Case name" />
-            </div>
-            <div className="case-head-meta">
-              <span className={`case-status ${st.cls}`}>
-                <span className="dot" style={{ background: "currentColor" }} aria-hidden="true" />
-                {st.text}
-              </span>
-              <span className={`save-state${saving || savingTitle ? " saving" : ""}`}>
-                {saving || savingTitle ? (
-                  <><span className="spin" aria-hidden="true" /> Saving…</>
-                ) : savedAt ? (
-                  <>Saved <TimeAgo iso={savedAt} /></>
-                ) : null}
-              </span>
-              <div className="case-actions">
-                {report && (
-                  <button type="button" className="btn btn-sm" onClick={() => setPreviewOpen(true)}>
-                    View PDF
-                  </button>
-                )}
-                {finalized && (
-                  <button type="button" className="btn btn-sm" onClick={reopen} disabled={reopening}>
-                    {reopening ? "Reopening…" : "Reopen"}
-                  </button>
-                )}
+              <div className="case-head-foot">
+                <div className="case-head-meta">
+                  <span className={`case-status ${st.cls}`}>
+                    <span className="dot" style={{ background: "currentColor" }} aria-hidden="true" />
+                    {st.text}
+                  </span>
+                  <span className={`save-state${saving || savingTitle ? " saving" : ""}`}>
+                    {saving || savingTitle ? (
+                      <><span className="spin" aria-hidden="true" /> Saving…</>
+                    ) : savedAt ? (
+                      <>Saved <TimeAgo iso={savedAt} /></>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="case-actions">
+                  {report && (
+                    <button type="button" className="btn btn-sm" onClick={() => setPreviewOpen(true)}>
+                      View PDF
+                    </button>
+                  )}
+                  {finalized && (
+                    <button type="button" className="btn btn-sm" onClick={reopen} disabled={reopening}>
+                      {reopening ? "Reopening…" : "Reopen"}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

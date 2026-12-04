@@ -17,6 +17,7 @@ export default async function NewCasePage() {
       initialBlocks={[]}
       initialStatus="draft"
       initialReport={null}
+      initialFlags={[]}
       templates={listTemplates()}
       initialTemplateId={DEFAULT_TEMPLATE_ID}
     />

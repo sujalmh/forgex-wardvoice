@@ -45,6 +45,16 @@ export function ChevronRightIcon({ className }: { className?: string }) {
   );
 }
 
+export function MicIcon({ className }: { className?: string }) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="9" y="2.5" width="6" height="11" rx="3" />
+      <path d="M5 10.5a7 7 0 0 0 14 0" />
+      <line x1="12" y1="17.5" x2="12" y2="21" />
+    </svg>
+  );
+}
+
 export function CloseIcon({ className }: { className?: string }) {
   return (
     <svg {...base} className={className}>
