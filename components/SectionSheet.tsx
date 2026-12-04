@@ -58,85 +58,97 @@ export function SectionSheet({
 
   return (
     <div className="sheet-backdrop drawer-backdrop" onClick={onClose}>
-      <div className="sheet drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+      <div className="sheet drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-labelledby="section-sheet-title">
         <div className="sheet-head">
           <div>
             <div className="muted">Section {number}</div>
-            <div className="sheet-title">{title}</div>
+            <div className="sheet-title" id="section-sheet-title">{title}</div>
           </div>
           <button type="button" className="btn" onClick={onClose} aria-label="Close"><CloseIcon /></button>
         </div>
-        <textarea
-          className="textarea sheet-text"
-          rows={8}
-          value={value}
-          onChange={(e) => onChange(e.target.value || null)}
-          placeholder="Not completed — add details or describe the fix below."
-        />
-        <div className="fb-block">
-          <div className="eyebrow" style={{ marginBottom: 6 }}>Feedback for AI</div>
+        <div className="sheet-body">
+          <label className="eyebrow" htmlFor="section-value">Current value</label>
           <textarea
-            className="textarea"
-            rows={3}
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            placeholder="Type what's wrong, or dictate it — e.g. BP was 150/90, add diabetes to history."
+            id="section-value"
+            className="textarea sheet-text"
+            rows={8}
+            value={value}
+            onChange={(e) => onChange(e.target.value || null)}
+            placeholder="Not completed — add details or describe the fix below."
+            autoFocus
           />
-          <div className="row" style={{ marginTop: 8 }}>
-            {!mic.recording && !mic.stopped ? (
-              <button type="button" className="btn" onClick={mic.start} disabled={transcribing}>
-                Dictate feedback
+          <div className="fb-block">
+            <label className="eyebrow" htmlFor="section-feedback">Feedback for AI</label>
+            <textarea
+              id="section-feedback"
+              className="textarea"
+              rows={3}
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+              placeholder="Type what's wrong, or dictate it — e.g. BP was 150/90, add diabetes to history."
+            />
+            <div className="row fb-actions">
+              {!mic.recording && !mic.stopped ? (
+                <button type="button" className="btn" onClick={mic.start} disabled={transcribing}>
+                  Dictate feedback
+                </button>
+              ) : mic.stopped ? (
+                <>
+                  <span className="rec-state">Recorded · {mic.seconds}s</span>
+                  <button type="button" className="btn" onClick={mic.retry} disabled={transcribing}>Retry</button>
+                  <button type="button" className="btn" onClick={mic.submit} disabled={transcribing}>Submit</button>
+                </>
+              ) : mic.paused ? (
+                <>
+                  <span className="rec-state">Paused · {mic.seconds}s</span>
+                  <button type="button" className="btn" onClick={mic.resume}>Resume</button>
+                  <button type="button" className="btn" onClick={mic.submit} disabled={transcribing}>Submit</button>
+                </>
+              ) : (
+                <>
+                  <span className="rec-indicator">
+                    <span className="rec-dot" aria-hidden="true" />
+                    <span className="rec-timer">{mic.seconds}s</span>
+                    <RecorderWaves levels={mic.levels} active />
+                  </span>
+                  <button type="button" className="btn" onClick={mic.pause}>Pause</button>
+                  <button type="button" className="btn" onClick={mic.stop}>Stop</button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn fb-improve"
+                onClick={() => onImprove(feedback)}
+                disabled={busy || !feedback.trim()}
+              >
+                {busy ? <><span className="spin" aria-hidden="true" /> Improving…</> : "Improve"}
               </button>
-            ) : mic.stopped ? (
-              <>
-                <span className="rec-state">Recorded · {mic.seconds}s</span>
-                <button type="button" className="btn" onClick={mic.retry} disabled={transcribing}>Retry</button>
-                <button type="button" className="btn btn-primary" onClick={mic.submit} disabled={transcribing}>Submit</button>
-              </>
-            ) : mic.paused ? (
-              <>
-                <span className="rec-state">Paused · {mic.seconds}s</span>
-                <button type="button" className="btn" onClick={mic.resume}>Resume</button>
-                <button type="button" className="btn btn-primary" onClick={mic.submit} disabled={transcribing}>Submit</button>
-              </>
-            ) : (
-              <>
-                <span className="rec-indicator">
-                  <span className="rec-dot" aria-hidden="true" />
-                  <span className="rec-timer">{mic.seconds}s</span>
-                  <RecorderWaves levels={mic.levels} active />
-                </span>
-                <button type="button" className="btn" onClick={mic.pause}>Pause</button>
-                <button type="button" className="btn" onClick={mic.stop}>Stop</button>
-              </>
+            </div>
+            {transcribing && (
+              <p className="run-line" role="status">
+                <span className="spin" aria-hidden="true" />
+                <span>Transcribing feedback</span>
+                <Elapsed since={transcribeStarted} />
+              </p>
             )}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => onImprove(feedback)}
-              disabled={busy || !feedback.trim()}
-            >
-              {busy ? <><span className="spin" aria-hidden="true" /> Improving…</> : "Improve"}
-            </button>
+            {(speechError || mic.error) && <p className="banner banner-error">{speechError || mic.error}</p>}
           </div>
-          {transcribing && (
-            <p className="run-line" role="status">
-              <span className="spin" aria-hidden="true" />
-              <span>Transcribing feedback</span>
-              <Elapsed since={transcribeStarted} />
-            </p>
-          )}
-          {(speechError || mic.error) && <p className="banner banner-error">{speechError || mic.error}</p>}
         </div>
         <div className="sheet-actions">
-          <button type="button" className="btn" onClick={onDiscuss} disabled={busy || discussDisabled}>
-            Discuss this section
-          </button>
-          <button type="button" className="btn" onClick={onToggle}>
-            {approved ? "Undo review" : "Mark reviewed"}
-          </button>
+          <div className="sheet-actions-quiet">
+            <button type="button" className="link-btn" onClick={onDiscuss} disabled={busy || discussDisabled}>
+              Discuss this section
+            </button>
+            {approved && (
+              <button type="button" className="link-btn" onClick={onToggle}>
+                Undo review
+              </button>
+            )}
+          </div>
           <button type="button" className="btn btn-primary" onClick={onApproveNext}>
-            {hasNext ? "Mark reviewed & next" : "Mark reviewed & done"}
+            {approved
+              ? hasNext ? "Next section" : "Done"
+              : hasNext ? "Mark reviewed & next" : "Mark reviewed & done"}
           </button>
         </div>
       </div>

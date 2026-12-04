@@ -220,10 +220,10 @@ export function NotesPanel({
         <div className="seg" role="group" aria-label="Filter notes by type">
           {(
             [
-              ["all", `All (${blocks.length})`],
-              ["text", `Text (${textCount})`],
-              ["audio", `Voice (${audioCount})`],
-              ...(imageEnabled ? [["image", `Image (${imageCount})`]] : []),
+              ["all", `All ${blocks.length}`],
+              ["text", `Text ${textCount}`],
+              ["audio", `Voice ${audioCount}`],
+              ...(imageEnabled ? [["image", `Image ${imageCount}`]] : []),
             ] as [KindFilter, string][]
           ).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
@@ -289,7 +289,7 @@ export function NotesPanel({
         )}
         {blocks.length === 0 ? (
           <div className="notes-empty">
-            No notes yet. Dictate, write a note, or upload files to begin.
+            No notes yet.
           </div>
         ) : visible.length === 0 ? (
           <div className="notes-empty">

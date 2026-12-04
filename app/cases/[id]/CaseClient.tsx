@@ -624,11 +624,11 @@ export function CaseClient({
     return () => window.clearTimeout(t);
   }, [caseId, title, titleDirty]);
 
-  const secFilters: { key: SecFilter; label: string }[] = [
-    { key: "all", label: `All (${template.fields.length})` },
-    { key: "needs", label: `Needs review (${counts.needs})` },
-    { key: "todo", label: `Not reviewed (${counts.todo})` },
-    { key: "approved", label: `Reviewed (${counts.approved})` },
+  const secFilters: { key: SecFilter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: template.fields.length },
+    { key: "needs", label: "Needs review", count: counts.needs },
+    { key: "todo", label: "Not reviewed", count: counts.todo },
+    { key: "approved", label: "Reviewed", count: counts.approved },
   ];
 
   return (
@@ -668,8 +668,10 @@ export function CaseClient({
           </div>
         ) : (
           <div className="container new-case-intro">
+            <Link href="/" className="back-link new-case-back" aria-label="Back to all cases">
+              <BackIcon /><span className="back-label">Cases</span>
+            </Link>
             <h1>New discharge case</h1>
-            <p className="muted">Choose a template, then add the clinical notes. The report will use this structure.</p>
             <div className="template-options" role="radiogroup" aria-label="Discharge template">
               {templates.map((t) => (
                 <label key={t.id} className={`template-option${templateId === t.id ? " selected" : ""}`}>
@@ -829,7 +831,13 @@ export function CaseClient({
                 <div className="panel-body">
                   <div className="seg" role="group" aria-label="Filter sections by review status" style={{ marginBottom: 10 }}>
                     {secFilters.map((f) => (
-                      <button key={f.key} type="button" aria-pressed={secFilter === f.key} onClick={() => setSecFilter(f.key)}>
+                      <button
+                        key={f.key}
+                        type="button"
+                        aria-pressed={secFilter === f.key}
+                        aria-label={`${f.label} (${f.count})`}
+                        onClick={() => setSecFilter(f.key)}
+                      >
                         {f.label}
                       </button>
                     ))}

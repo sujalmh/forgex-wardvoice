@@ -127,26 +127,30 @@ body {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- Segmented filter control ---- */
-.seg { display: inline-flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px; max-width: 100%; flex-wrap: wrap; }
+.seg { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px; max-width: 100%; flex-wrap: nowrap; width: 100%; }
 .seg button {
-  border: none; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600;
-  border-radius: 4px; padding: 6px 11px; cursor: pointer; white-space: nowrap; font-family: inherit; min-height: 30px;
+  flex: 1 1 0; min-width: 0; border: none; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600;
+  border-radius: 4px; padding: 6px 4px; cursor: pointer; white-space: nowrap; font-family: inherit; min-height: 36px;
+  display: inline-flex; align-items: center; justify-content: center;
 }
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(23, 36, 47, 0.12); }
 
-@media (max-width: 640px) { .hide-sm { display: none !important; } }
+@media (max-width: 640px) {
+  .hide-sm { display: none !important; }
+  .seg button { font-size: 11.5px; padding: 6px 3px; }
+}
 
 /* ---- Page 1: case management ---- */
 .cases-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin: 4px 0 14px; }
 .cases-head h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-.cases-head p { margin: 3px 0 0; color: var(--muted); font-size: 13.5px; }
 .cases-toolbar {
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
   padding: 10px 12px; margin-bottom: 12px;
 }
 .cases-search { flex: 1 1 220px; min-width: 180px; }
+.cases-toolbar .seg { width: auto; flex: 1 1 360px; }
 /* minmax(0,1fr) everywhere: single-column grids holding nowrap text would
    otherwise grow to max-content and push status/actions off-screen. */
 .cases-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -371,9 +375,25 @@ body {
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .sheet-title { font-size: 16px; font-weight: 700; }
 .sheet-text { font-size: 14px; min-height: 180px; }
-.sheet-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.sheet-actions .btn { flex: 1; }
+.sheet-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+.sheet-actions .btn { flex: 0 1 auto; }
 .fb-block { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.fb-actions { margin-top: 8px; }
+.fb-improve { margin-left: auto; }
+
+/* Section editor: scrollable body with a pinned action footer. */
+.sheet.drawer { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sheet.drawer .sheet-head { flex: none; padding: 16px 18px 14px; margin: 0; border-bottom: 1px solid var(--line); }
+.sheet.drawer .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 18px; overscroll-behavior: contain; }
+.sheet.drawer .sheet-body > .eyebrow, .sheet.drawer .fb-block > .eyebrow { display: block; margin-bottom: 6px; }
+.sheet.drawer .sheet-text { min-height: 200px; }
+.sheet.drawer .sheet-actions {
+  flex: none; margin: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line); background: var(--surface);
+  justify-content: space-between; flex-wrap: wrap;
+}
+.sheet-actions-quiet { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sheet-actions-quiet .link-btn { min-height: 36px; padding: 7px 4px; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 50; }
 .menu {
   position: fixed; top: calc(var(--topbar-h) + 8px); right: 12px; z-index: 51;
@@ -472,7 +492,6 @@ body { font-size: 14px; }
 }
 .dpdp-hero .eyebrow { text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
 .cases-head h1 { font-size: 24px; }
-.cases-head p { font-size: 14px; }
 .case-title { font-size: 15.5px; }
 .case-sub, .case-updated { font-size: 13px; }
 .case-id, .save-state { font-size: 13px; }
@@ -549,7 +568,6 @@ body { font-size: 14px; }
   .review-bar { padding: 8px 16px; }
   .review-bar-inner { flex-wrap: nowrap; gap: 8px; align-items: center; }
   .back-link { flex: none; padding: 6px; display: inline-flex; align-items: center; }
-  .back-label { display: none; }
   .case-title-input { flex: 1 1 auto; min-width: 0; max-width: none; font-size: 20px; }
   .template-pick, .case-id, .title-save, .review-actions-desktop { display: none !important; }
   .review-bar-inner .case-status { display: none !important; }
@@ -709,14 +727,20 @@ body { font-size: 14px; }
   .sec-chev { grid-area: chev; align-self: center; }
 }
 
-/* N2: mobile section sheet fits without an inner scrollbar. */
+/* Section editor on mobile: bounded bottom sheet, scrollable body, pinned footer. */
 @media (max-width: 767px) {
-  .sheet.drawer { padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
-  .sheet.drawer .sheet-head { margin-bottom: 10px; }
-  .sheet.drawer .sheet-text { min-height: 96px; height: 96px; }
-  .sheet.drawer .fb-block { margin-top: 10px; padding-top: 10px; }
-  .sheet.drawer .fb-block .textarea { min-height: 72px; height: 72px; }
-  .sheet.drawer .sheet-actions { margin-top: 10px; gap: 8px; }
+  .sheet.drawer {
+    width: 100%; max-width: none; height: auto; max-height: 88dvh;
+    border-radius: 12px 12px 0 0; box-shadow: 0 -8px 24px rgba(23, 36, 47, 0.14);
+  }
+  .sheet.drawer .sheet-head { padding: 14px 16px 12px; }
+  .sheet.drawer .sheet-body { padding: 14px 16px; }
+  .sheet.drawer .sheet-text { min-height: 160px; height: auto; }
+  .sheet.drawer .fb-block { margin-top: 12px; padding-top: 10px; }
+  .sheet.drawer .fb-block .textarea { min-height: 84px; height: auto; }
+  .sheet.drawer .sheet-actions { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); flex-direction: column; align-items: stretch; gap: 8px; }
+  .sheet.drawer .sheet-actions .btn-primary { width: 100%; }
+  .sheet-actions-quiet { justify-content: space-between; }
 }
 
 /* P1: mobile home cards give the title the full row before status. */
@@ -744,7 +768,7 @@ body { font-size: 14px; }
 
 /* Case page: title-first header, merged review summary, template-first new case. */
 .case-head {
-  position: sticky; top: var(--topbar-h); z-index: 15;
+  position: sticky; top: 0; z-index: 15;
   background: var(--surface); border-bottom: 1px solid var(--line);
   padding: 18px 24px 12px;
 }
@@ -766,9 +790,9 @@ body { font-size: 14px; }
 .review-next.done { border-top-color: var(--line); }
 .review-next.done p strong { color: var(--muted); }
 
-.new-case-intro { padding-top: 34px; padding-bottom: 8px; }
+.new-case-intro { padding-top: 20px; padding-bottom: 8px; }
+.new-case-back { display: inline-flex; margin-bottom: 14px; }
 .new-case-intro h1 { margin: 0 0 6px; font-size: 24px; }
-.new-case-intro > .muted { max-width: 620px; margin: 0; }
 .template-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 760px; margin: 18px 0 16px; }
 .template-option {
   display: flex; align-items: center; gap: 10px;

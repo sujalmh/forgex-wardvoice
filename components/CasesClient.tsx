@@ -106,21 +106,18 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
     return rows;
   }, [cases, q, filter, sort]);
 
-  const filters: { key: StatusFilter; label: string }[] = [
-    { key: "all", label: `All (${cases.length})` },
-    { key: "attention", label: `Needs attention (${attentionCount})` },
-    { key: "draft", label: `Draft (${countOf("draft")})` },
-    { key: "ready", label: `Ready (${countOf("ready")})` },
-    { key: "finalized", label: `Finalized (${countOf("finalized")})` },
+  const filters: { key: StatusFilter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: cases.length },
+    { key: "attention", label: "Attention", count: attentionCount },
+    { key: "draft", label: "Draft", count: countOf("draft") },
+    { key: "ready", label: "Ready", count: countOf("ready") },
+    { key: "finalized", label: "Finalized", count: countOf("finalized") },
   ];
 
   return (
     <div>
       <div className="cases-head">
-        <div>
-          <h1>Cases</h1>
-          <p>Find, track and open discharge cases.</p>
-        </div>
+        <h1>Cases</h1>
         <Link className="btn btn-primary" href="/cases/new">
           + New case
         </Link>
@@ -137,7 +134,13 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
           />
           <div className="seg" role="group" aria-label="Filter by status">
             {filters.map((f) => (
-              <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={filter === f.key}
+                aria-label={`${f.label} (${f.count})`}
+                onClick={() => setFilter(f.key)}
+              >
                 {f.label}
               </button>
             ))}
