@@ -8,6 +8,19 @@ function optional(name: string, fallback: string): string {
   return process.env[name] || fallback;
 }
 
+const VOICE_PROVIDERS = ["heykhoala_mock", "heykhoala"] as const;
+type ConfiguredVoiceProvider = (typeof VOICE_PROVIDERS)[number];
+
+export function configuredVoiceProvider(): ConfiguredVoiceProvider {
+  const value = optional("VOICE_PROVIDER", "heykhoala_mock");
+  if (!VOICE_PROVIDERS.includes(value as ConfiguredVoiceProvider)) {
+    throw new Error(
+      `Invalid VOICE_PROVIDER "${value}". Expected "heykhoala_mock" or "heykhoala".`
+    );
+  }
+  return value as ConfiguredVoiceProvider;
+}
+
 export const config = {
   get databaseUrl() {
     return required("DATABASE_URL");
@@ -94,7 +107,7 @@ export const config = {
     return process.env.AWS_SESSION_TOKEN || "";
   },
   get voiceProvider() {
-    return optional("VOICE_PROVIDER", "heykhoala_mock");
+    return configuredVoiceProvider();
   },
   get heykhoalaBaseUrl() {
     return process.env.HEYKOALA_BASE_URL || "";
