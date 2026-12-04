@@ -459,7 +459,8 @@ body {
 .case-status .dot { width: 8px; height: 8px; }
 .status-draft { color: var(--gray-ink); }
 .status-ready { color: var(--amber-ink); }
-.status-review, .status-finalize { color: var(--amber-ink); }
+.status-review { color: var(--amber-ink); }
+.status-finalize { color: var(--accent); }
 .status-finalized { color: var(--green-ink); }
 .case-row, .case-row.attention { border-left: 0; }
 
@@ -550,7 +551,7 @@ body { font-size: 14px; }
   .back-link { flex: none; padding: 6px; display: inline-flex; align-items: center; }
   .back-label { display: none; }
   .case-title-input { flex: 1 1 auto; min-width: 0; max-width: none; font-size: 20px; }
-  .template-pick, .case-id, .save-state, .title-save, .review-actions-desktop { display: none !important; }
+  .template-pick, .case-id, .title-save, .review-actions-desktop { display: none !important; }
   .review-bar-inner .case-status { display: none !important; }
   .review-actions-mobile { display: flex; flex: none; gap: 6px; margin-left: auto; }
   .review-actions-mobile .btn { min-height: 32px; padding: 5px 10px; }
@@ -739,4 +740,61 @@ body { font-size: 14px; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Case page: title-first header, merged review summary, template-first new case. */
+.case-head {
+  position: sticky; top: var(--topbar-h); z-index: 15;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+  padding: 18px 24px 12px;
+}
+.case-head-title, .case-head-meta { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+.case-head-title { min-width: 0; }
+.case-head-title .back-link { flex: none; }
+.case-head-title .case-title-input { flex: 1 1 auto; max-width: none; min-width: 0; font-size: 28px; padding: 2px 2px 4px; }
+.case-head-meta { margin-top: 6px; flex-wrap: wrap; }
+.case-head-meta .case-status { flex: none; }
+.case-head-meta .save-state { flex: none; font-size: 13px; color: var(--muted); }
+.case-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.review-summary .panel-body { padding-bottom: 12px; }
+.review-next {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line);
+}
+.review-next p { margin: 0; font-size: 14px; flex: 1 1 220px; }
+.review-next.done { border-top-color: var(--line); }
+.review-next.done p strong { color: var(--muted); }
+
+.new-case-intro { padding-top: 34px; padding-bottom: 8px; }
+.new-case-intro h1 { margin: 0 0 6px; font-size: 24px; }
+.new-case-intro > .muted { max-width: 620px; margin: 0; }
+.template-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 760px; margin: 18px 0 16px; }
+.template-option {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r);
+  padding: 12px 14px; cursor: pointer; min-width: 0;
+}
+.template-option:hover { border-color: var(--faint); }
+.template-option.selected { border-color: var(--accent); background: var(--accent-soft); }
+.template-option input { accent-color: var(--accent); flex: none; }
+.template-option-main { display: grid; gap: 2px; min-width: 0; }
+.template-option-name { font-weight: 600; font-size: 14.5px; }
+.template-option-meta { color: var(--muted); font-size: 13px; }
+.new-case-name { display: grid; gap: 6px; max-width: 420px; }
+.new-case-name .input { width: 100%; }
+
+@media (max-width: 640px) {
+  .case-head { padding: 12px 16px 10px; }
+  .case-head-title { gap: 8px; }
+  .case-head-title .case-title-input { font-size: 21px; padding-left: 0; }
+  .case-head-meta { gap: 8px; margin-top: 4px; }
+  .case-head-meta .case-status { font-size: 13px; }
+  .case-actions { margin-left: auto; }
+  .case-actions .btn { min-height: 32px; }
+  .new-case-intro { padding-top: 24px; }
+  .template-options { grid-template-columns: 1fr; margin-top: 14px; }
+  .review-next { flex-direction: column; align-items: stretch; }
+  .review-next p { flex: none; }
+  .review-next .btn { width: 100%; }
 }

@@ -54,6 +54,7 @@ export function NotesPanel({
   onDelete,
   onMove,
   onSaveBlock,
+  onVoiceRoom,
 }: {
   blocks: Block[];
   caseId: string | null;
@@ -66,6 +67,7 @@ export function NotesPanel({
   onDelete: (id: string) => void;
   onMove: (fullIndex: number, dir: -1 | 1) => void;
   onSaveBlock: (id: string, patch: { title: string; text: string }) => void;
+  onVoiceRoom?: () => void;
 }) {
   const [kind, setKind] = useState<KindFilter>("all");
   const [newestFirst, setNewestFirst] = useState(false);
@@ -159,6 +161,11 @@ export function NotesPanel({
     <section className="panel" aria-label="Clinical notes">
       <div className="panel-head">
         <h2>Notes{blocks.length > 0 ? ` (${blocks.length})` : ""}</h2>
+        {onVoiceRoom && (
+          <button type="button" className="link-btn" onClick={onVoiceRoom}>
+            Voice room
+          </button>
+        )}
         <span style={{ marginLeft: "auto" }} className="muted">
           {kind !== "all" || visible.length !== blocks.length ? `Showing ${visible.length} of ${blocks.length}` : newestFirst ? "Newest first" : "Oldest first"}
         </span>

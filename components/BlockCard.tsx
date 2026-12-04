@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TimeAgo } from "@/components/CasesClient";
 
 export type Block = {
@@ -37,6 +37,7 @@ export function BlockCard({
   const [base, setBase] = useState({ title: block.title, text: block.text });
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const saveInFlight = useRef(false);
   const dirty = title !== base.title || text !== base.text;
 
   // Resync when a different block lands in this slot or the saved values
@@ -50,7 +51,8 @@ export function BlockCard({
   }, [block.id, block.title, block.text]);
 
   async function save() {
-    if (!dirty || saving) return;
+    if (!dirty || saveInFlight.current) return;
+    saveInFlight.current = true;
     setSaving(true);
     setFailed(false);
     try {
@@ -67,9 +69,16 @@ export function BlockCard({
     } catch {
       setFailed(true);
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   }
+
+  useEffect(() => {
+    if (!dirty || saveInFlight.current) return;
+    const t = window.setTimeout(() => void save(), 800);
+    return () => window.clearTimeout(t);
+  }, [title, text, dirty]);
 
   return (
     <div>
@@ -84,8 +93,7 @@ export function BlockCard({
           ) : (
             ""
           )}
-          {dirty ? " · Unsaved changes" : ""}
-          {failed ? " · Save failed" : ""}
+          {failed ? " · Save failed" : dirty || saving ? " · Saving…" : ""}
         </span>
         <div className="note-editor-tools">
           <button type="button" className="btn btn-sm" onClick={() => onMove(-1)} disabled={first} aria-label="Move note earlier">↑</button>
@@ -111,11 +119,6 @@ export function BlockCard({
           <img src={`/api/cases/${caseId}/images/${block.imagePath}`} alt="" loading="lazy" decoding="async" />
         </button>
       )}
-      <div className="note-editor-tools">
-        <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || saving}>
-          {saving ? "Saving…" : "Save note"}
-        </button>
-      </div>
     </div>
   );
 }

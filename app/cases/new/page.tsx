@@ -13,7 +13,7 @@ export default async function NewCasePage() {
       id={null}
       hospitalName={config.hospitalName}
       imageEnabled={imageOcrEnabled()}
-      initialTitle="Untitled case"
+      initialTitle=""
       initialBlocks={[]}
       initialStatus="draft"
       initialReport={null}
