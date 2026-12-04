@@ -1030,7 +1030,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
   background: var(--surface-2); border: 1px solid var(--line);
   border-radius: var(--r); color: var(--muted);
 }
-.empty-box { padding: 48px 24px; text-align: center; }
+.empty-box { background: var(--surface); padding: 48px 24px; text-align: center; }
 .empty-box h2 { margin-bottom: 6px; font-size: 18px; font-weight: 600; color: var(--ink); }
 .empty-box p { max-width: 460px; margin: 0 auto 18px; font-size: 13.5px; }
 .empty-steps { display: flex; justify-content: center; gap: 10px 22px; flex-wrap: wrap; margin: 20px 0; color: var(--faint); font-size: 12px; }
