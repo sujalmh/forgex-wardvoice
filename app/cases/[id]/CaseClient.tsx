@@ -715,11 +715,6 @@ export function CaseClient({
 
         <div className="container-wide">
           {error && <p className="banner banner-error" role="alert">{error}</p>}
-          {finalized && (
-            <p className="banner" role="status">
-              This case is finalized. Reopen it to change notes or the report.
-            </p>
-          )}
           {mic.error && <p className="banner banner-error" role="alert">{mic.error}</p>}
 
           <div className={`review-grid${report ? " has-report" : ""}`}>
