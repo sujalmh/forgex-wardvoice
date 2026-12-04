@@ -46,22 +46,25 @@ export function NewCaseClient({
   return (
     <div className="container new-case-intro">
       <form className="new-case-form" onSubmit={create} noValidate>
-        <div className="template-options" role="radiogroup" aria-label="Discharge template">
-          {templates.map((t) => (
-            <label key={t.id} className={`template-option${templateId === t.id ? " selected" : ""}`}>
-              <input
-                type="radio"
-                name="template"
-                value={t.id}
-                checked={templateId === t.id}
-                onChange={() => setTemplateId(t.id)}
-              />
-              <span className="template-option-main">
-                <span className="template-option-name">{t.name} v{t.version}</span>
-                <span className="template-option-meta">{t.fields.length} sections</span>
-              </span>
-            </label>
-          ))}
+        <div className="new-case-field">
+          <span className="eyebrow">Template</span>
+          <div className="template-options" role="radiogroup" aria-label="Discharge template">
+            {templates.map((t) => (
+              <label key={t.id} className={`template-option${templateId === t.id ? " selected" : ""}`}>
+                <input
+                  type="radio"
+                  name="template"
+                  value={t.id}
+                  checked={templateId === t.id}
+                  onChange={() => setTemplateId(t.id)}
+                />
+                <span className="template-option-main">
+                  <span className="template-option-name">{t.name} v{t.version}</span>
+                  <span className="template-option-meta">{t.fields.length} sections</span>
+                </span>
+              </label>
+            ))}
+          </div>
         </div>
 
         <label className="new-case-name">

@@ -599,8 +599,8 @@ export function VoiceRoom({
       return { tone: "processing", label: mode === "intake" ? "Generating the report from the call" : "Updating the section from the call" };
     }
     if (provider === "heykhoala") return { tone: "connected", label: "Connected. The full transcript is produced after the call." };
-    if (micBlocked) return { tone: "connected", label: "Microphone blocked. Type your answers below." };
-    if (speechUnsupported) return { tone: "connected", label: "Speech input is not available here. Type your answers below." };
+    if (micBlocked) return { tone: "warning", label: "Microphone blocked — type your answers below." };
+    if (speechUnsupported) return { tone: "warning", label: "Speech input unavailable — type your answers below." };
     if (muted) return { tone: "connected", label: "Muted" };
     if (agentState === "thinking") return { tone: "processing", label: "Thinking" };
     if (agentState === "speaking") return { tone: "speaking", label: "Speaking" };
@@ -651,8 +651,6 @@ export function VoiceRoom({
 
         <div className="voice-notices">
           {error && <p className="banner banner-error" role="alert">{error}</p>}
-          {micBlocked && <p className="banner banner-error" role="alert">Microphone access was blocked. Type your answers below instead.</p>}
-          {speechUnsupported && <p className="banner banner-info">Speech input is not supported in this browser. Type your answers below.</p>}
           {done && phase === "active" && <p className="banner banner-info" role="status">The agent has enough detail. Finish to generate.</p>}
         </div>
 
