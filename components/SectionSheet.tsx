@@ -35,6 +35,7 @@ export function SectionSheet({
   onClose: () => void;
 }) {
   const [feedback, setFeedback] = useState("");
+  const hasFeedback = feedback.trim().length > 0;
   const [transcribing, setTranscribing] = useState(false);
   const [transcribeStarted, setTranscribeStarted] = useState(0);
   const [speechError, setSpeechError] = useState("");
@@ -117,9 +118,9 @@ export function SectionSheet({
               )}
               <button
                 type="button"
-                className="btn fb-improve"
+                className={`btn fb-improve${hasFeedback ? " btn-primary" : ""}`}
                 onClick={() => onImprove(feedback)}
-                disabled={busy || !feedback.trim()}
+                disabled={busy || !hasFeedback}
               >
                 {busy ? <><span className="spin" aria-hidden="true" /> Improving…</> : "Improve"}
               </button>
@@ -145,7 +146,7 @@ export function SectionSheet({
               </button>
             )}
           </div>
-          <button type="button" className="btn btn-primary" onClick={onApproveNext}>
+          <button type="button" className={`btn${hasFeedback ? "" : " btn-primary"}`} onClick={onApproveNext}>
             {approved
               ? hasNext ? "Next section" : "Done"
               : hasNext ? "Mark reviewed & next" : "Mark reviewed & done"}

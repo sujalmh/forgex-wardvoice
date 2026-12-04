@@ -142,6 +142,7 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
                 onClick={() => setFilter(f.key)}
               >
                 {f.label}
+                <span className="seg-count">{f.count}</span>
               </button>
             ))}
           </div>
