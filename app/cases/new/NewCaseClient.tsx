@@ -44,7 +44,8 @@ export function NewCaseClient({
   }
 
   return (
-    <div className="container new-case-intro">
+    <div className="container">
+      <div className="new-case-intro">
       <form className="new-case-form" onSubmit={create} noValidate>
         <div className="new-case-field">
           <span className="eyebrow">Template</span>
@@ -89,6 +90,7 @@ export function NewCaseClient({
           {creating ? <><span className="spin" aria-hidden="true" /> Creating…</> : "Create case"}
         </button>
       </form>
+      </div>
     </div>
   );
 }

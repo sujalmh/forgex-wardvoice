@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { CloseIcon, MicIcon } from "@/components/icons";
+import { useBodyScrollLock } from "@/components/useBodyScrollLock";
 
 export function SectionSheet({
   number,
@@ -31,6 +32,7 @@ export function SectionSheet({
   onApproveNext: () => void;
   onClose: () => void;
 }) {
+  useBodyScrollLock();
   const [feedback, setFeedback] = useState("");
   const hasFeedback = feedback.trim().length > 0;
 
@@ -55,7 +57,7 @@ export function SectionSheet({
           <textarea
             id="section-value"
             className="textarea sheet-text"
-            rows={8}
+            rows={4}
             value={value}
             onChange={(e) => onChange(e.target.value || null)}
             placeholder="Not completed — add details or describe the fix below."

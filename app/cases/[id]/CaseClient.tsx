@@ -12,6 +12,7 @@ import { caseStatusMeta } from "@/lib/case-status";
 import { VoiceRoom } from "@/components/VoiceRoom";
 import { Elapsed } from "@/components/RunStatus";
 import { useRecorder } from "@/components/useRecorder";
+import { useBodyScrollLock } from "@/components/useBodyScrollLock";
 import { TimeAgo } from "@/components/CasesClient";
 import { ReportPrint } from "@/lib/pdf/pdf-engine";
 import type { TemplateDefinition } from "@/lib/templates/registry";
@@ -31,7 +32,7 @@ function shortLabel(label: string): string {
 
 function previewOf(value: string | null | undefined): string {
   const t = (value ?? "").trim().replace(/\s+/g, " ");
-  return t ? (t.length > 80 ? t.slice(0, 80) + "…" : t) : "Not completed";
+  return t ? (t.length > 80 ? t.slice(0, 80) + "…" : t) : "—";
 }
 
 function rowStatus(approved: boolean, value: string | null | undefined): RowStatus {
@@ -105,6 +106,7 @@ export function CaseClient({
   const [voice, setVoice] = useState<{ mode: "intake" } | { mode: "section"; sectionKey: string } | null>(null);
   const [secFilter, setSecFilter] = useState<SecFilter>("all");
   const mic = useRecorder(postAudio);
+  useBodyScrollLock(previewOpen);
 
   async function saveTitle() {
     if (!caseId || !titleDirty || savingTitle) return;

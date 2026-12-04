@@ -7,7 +7,7 @@ export default function NotFound() {
       <div className="card">
         <div className="brand-mark not-found-mark" aria-hidden="true">+</div>
         <h1>Page not found</h1>
-        <p className="muted">The page you requested does not exist or was removed.</p>
+        <p className="muted">This page could not be found.</p>
         <Link className="btn btn-primary" href="/">
           <BackIcon /> All cases
         </Link>

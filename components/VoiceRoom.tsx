@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { Room } from "livekit-client";
+import { useBodyScrollLock } from "@/components/useBodyScrollLock";
 
 type VoiceMode = "intake" | "section";
 type Provider = "local" | "heykhoala";
@@ -95,6 +96,7 @@ export function VoiceRoom({
   onClose: () => void;
   onApplied: (result: VoiceResult) => void;
 }) {
+  useBodyScrollLock();
   const [phase, setPhase] = useState<Phase>("starting");
   const [provider, setProvider] = useState<Provider | null>(null);
   const [agentState, setAgentState] = useState<AgentState>("starting");
@@ -696,7 +698,7 @@ export function VoiceRoom({
                 aria-label="Type a reply to the agent"
                 disabled={!active}
               />
-              <button type="button" className="btn" onClick={() => void sendTurn(input)} disabled={!active || !input.trim() || sending}>
+              <button type="button" className="btn" onClick={() => void sendTurn(input)} disabled={!active || sending}>
                 Send
               </button>
             </div>

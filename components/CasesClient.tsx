@@ -83,17 +83,19 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
     };
   }, [router]);
 
-  const attentionCount = cases.filter((c) => c.needsAttention).length;
-  const countOf = (status: string) => cases.filter((c) => c.status === status).length;
+  const searched = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return needle ? cases.filter((c) => `${c.title} ${c.id}`.toLowerCase().includes(needle)) : cases;
+  }, [cases, q]);
+  const attentionCount = searched.filter((c) => c.needsAttention).length;
+  const countOf = (status: string) => searched.filter((c) => c.status === status).length;
 
   const visible = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    let rows = cases.filter((c) => {
+    let rows = searched.filter((c) => {
       if (filter === "attention" && !c.needsAttention) return false;
       if (filter === "draft" && c.status !== "draft") return false;
       if (filter === "ready" && c.status !== "ready") return false;
       if (filter === "finalized" && c.status !== "finalized") return false;
-      if (needle && !`${c.title} ${c.id}`.toLowerCase().includes(needle)) return false;
       return true;
     });
     rows = [...rows].sort((a, b) => {
@@ -104,10 +106,10 @@ export function CasesClient({ cases }: { cases: CaseSummary[] }) {
       return +new Date(b.updatedAt) - +new Date(a.updatedAt);
     });
     return rows;
-  }, [cases, q, filter, sort]);
+  }, [searched, filter, sort]);
 
   const filters: { key: StatusFilter; label: string; count: number }[] = [
-    { key: "all", label: "All", count: cases.length },
+    { key: "all", label: "All", count: searched.length },
     { key: "attention", label: "Attention", count: attentionCount },
     { key: "draft", label: "Draft", count: countOf("draft") },
     { key: "ready", label: "Ready", count: countOf("ready") },
