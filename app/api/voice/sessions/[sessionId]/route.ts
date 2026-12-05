@@ -5,5 +5,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ sessionId:
   const { sessionId } = await params;
   const session = await getVoiceSessionView(sessionId);
   if (!session) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(session);
+  const summary = { ...session.summary };
+  delete summary.analyzeToken;
+  return NextResponse.json({ ...session, summary });
 }

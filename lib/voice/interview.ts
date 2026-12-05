@@ -3,43 +3,12 @@ import { combinedText, createBlock, MAX_NOTES_CHARS } from "../blocks";
 import { caseSourceText } from "../case-source";
 import { getCase, updateCase } from "../cases";
 import { saveReport } from "../reports";
-import { missingTopics, reviewFlags } from "../review-flags";
 import { getTemplate, type TemplateDefinition } from "../templates/registry";
 import { getVoiceSessionView, setVoiceStatus } from "./sessions";
 import type { VoiceEndResult, VoiceSessionView } from "./types";
 
 const NOTES_CAP = 12_000;
 const VALUE_CAP = 1_500;
-
-const FIRST_QUESTIONS: Record<string, string> = {
-  age: "How old is the patient, and what is their sex?",
-  dates: "What were the admission and discharge dates?",
-  diagnosis: "What is the working diagnosis?",
-  meds: "What medications were given, with dose, route, and frequency?",
-  labs: "Were any lab results recorded, with values and units?",
-  vitals: "What were the patient's vital signs?",
-  allergies: "Does the patient have any allergies, or is it NKDA?",
-  followup: "What follow-up or return advice was given?",
-  condition: "What was the patient's condition at discharge?",
-  course: "What treatment or course did the patient receive in hospital?",
-};
-
-// Clinical safety gaps come before administrative template fields.
-const TOPIC_PRIORITY = [
-  "diagnosis",
-  "allergies",
-  "meds",
-  "followup",
-  "dates",
-  "condition",
-  "vitals",
-  "labs",
-  "course",
-  "age",
-];
-
-const DEFAULT_QUESTION =
-  "Is there anything important the notes are missing, such as allergies, medication doses, dates, or follow-up instructions?";
 
 type InterviewContext = {
   title: string;
@@ -96,75 +65,43 @@ function sectionValue(session: VoiceSessionView, ctx: InterviewContext): string 
     : ctx.data[ctx.sectionKey] ?? null;
 }
 
-// Notes and the current report both count as known facts; asking again wastes a turn.
-function gapSource(ctx: InterviewContext): string {
-  return [ctx.notes, ...Object.values(ctx.data).filter((v): v is string => Boolean(v))].join("\n");
-}
-
-function nextTopic(ctx: InterviewContext): { id: string; label: string } | undefined {
-  const missing = missingTopics(gapSource(ctx), ctx.data);
-  return (
-    TOPIC_PRIORITY.map((id) => missing.find((topic) => topic.id === id)).find(
-      (topic): topic is { id: string; label: string } => topic !== undefined
-    ) ?? missing[0]
-  );
-}
-
 function buildFirstMessage(session: VoiceSessionView, ctx: InterviewContext): string {
   if (session.mode === "note") {
-    return `Let's add a note to "${ctx.title}". What should this note record?`;
+    return `Let's add a note to "${ctx.title}". Please dictate everything you want the note to contain; I'll listen first and ask only if something is unclear.`;
   }
-  if (session.mode === "section") {
-    return `Let's update the ${ctx.sectionLabel} section. What should be added or corrected?`;
-  }
-  const greeting = `Hi, I'm the WardVoice discharge assistant for "${ctx.title}". I'll ask one question at a time, then generate the discharge summary.`;
-  const topic = nextTopic(ctx);
-  return `${greeting} ${topic ? FIRST_QUESTIONS[topic.id] ?? DEFAULT_QUESTION : DEFAULT_QUESTION}`;
+  const target = session.mode === "section" ? `the ${ctx.sectionLabel} section` : "this case";
+  return `Please tell me everything about ${target} in your own words. I'll listen first, then ask only for what's missing or unclear.`;
 }
 
 function buildSystemPrompt(session: VoiceSessionView, ctx: InterviewContext): string {
+  const today = new Date().toISOString().slice(0, 10);
   if (session.mode === "note") {
     return [
       `You are WardVoice, the clinical note assistant for the case "${ctx.title}".`,
-      "The clinician is dictating a new note through you. Ask exactly ONE focused question per turn, at most about 25 words. Never invent, assume, or add clinical facts.",
-      "Capture what the clinician actually says, including relevant negatives, doses, dates, and follow-up. Ask a clarifying question only when a value or unit is ambiguous.",
-      "If the clinician says they are done, says 'that is all', or asks to finish, give a one-line closing and stop asking questions. After about 10 clinician turns, wrap up.",
-      `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
+      "The clinician is dictating a new note. Listen and capture exactly what they say; do not ask discharge-report template questions or present a checklist.",
+      "Ask a short clarifying question only when a value, unit, or meaning is ambiguous. Never invent or add clinical facts.",
+      "When the clinician says they are done, give a one-line closing and stop.",
+      `Today's date is ${today}.`,
     ].join("\n\n");
   }
-  const fields = ctx.template.fields
-    .map((f) => `- ${f.label} (${f.key})${f.hint ? `: ${f.hint}` : ""}`)
-    .join("\n");
+
+  const scope =
+    session.mode === "section"
+      ? `This room is scoped to the "${ctx.sectionLabel}" section. analyze_case is scoped to that section; do not ask about other sections.`
+      : "This room covers the full discharge report.";
   const lines = [
-    `You are WardVoice, the discharge-report voice assistant. You are speaking with a clinician about the case "${ctx.title}" using the template "${ctx.template.name}" v${ctx.template.version}.`,
-    "Ask exactly ONE question per turn, at most about 30 words. Never invent or assume facts. Confirm ambiguous units, doses, and dates with the clinician.",
-    "Explicitly ask about allergies (including NKDA), significant negatives, medications with dose, route and frequency, admission and discharge dates, the diagnosis, follow-up, and urgent-care or return instructions.",
-    "Prioritize these clinical safety facts. Administrative fields (patient identity, consultants, handover names, consultation unit) must never block completion; ask for them only if the clinician offers the information.",
-    "If the clinician says they are done, says 'that is all', or asks to leave fields blank, do not ask another question: give a one-line closing and stop.",
-    "Use the case notes and the current report as ground truth. Do not re-ask facts that are already clear. Flag missing data.",
-    `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
-    "When the major gaps are covered or the clinician says they are done, give a one-line closing and stop asking questions. After about 12 clinician turns, wrap up.",
-    `Template sections:\n${fields}`,
+    `You are WardVoice, the discharge-report voice assistant for the case "${ctx.title}" using the template "${ctx.template.name}" v${ctx.template.version}.`,
+    "Phase 1 — open narration. Your opening message already greets the clinician and invites them to say everything in their own words; it also says you will listen first, then ask only for what is missing or unclear. Do not add another greeting.",
+    "Do not ask any template field questions or present a checklist during this phase. Let the clinician finish. Ask once whether there is anything else, then call analyze_case.",
+    "Phase 2 — targeted follow-ups. Call analyze_case after the narration and after every answer. Ask only its next_question, one short question at a time.",
+    "Cover missing fields and questionable values. If the clinician says they do not know or asks to skip, record it as unknown and move on; do not repeat the question.",
+    "When analyze_case says complete, give a brief summary and stop. If the clinician stops early, finish with what is known.",
+    "Never invent or infer clinical facts. Use the case notes and the current report only as context.",
+    scope,
+    `Today's date is ${today}.`,
   ];
   if (session.mode === "section") {
-    lines.push(
-      `The clinician wants to update only the "${ctx.sectionLabel}" section (key "${ctx.sectionKey}"). Scope every question and reply to that section and the clinician's requested changes.`
-    );
     lines.push(`Current value of this section: ${cap(sectionValue(session, ctx) ?? "(empty)", VALUE_CAP)}`);
-  } else {
-    const values = ctx.template.fields
-      .map((f) => {
-        const value = ctx.data[f.key];
-        return `- ${f.label}: ${value ? cap(value, VALUE_CAP) : "(missing)"}`;
-      })
-      .join("\n");
-    lines.push(`Current report values:\n${values}`);
-    const missing = missingTopics(gapSource(ctx), ctx.data);
-    lines.push(
-      `Missing from the notes: ${missing.length ? missing.map((t) => t.label).join(", ") : "none"}.`
-    );
-    const flags = reviewFlags(ctx.notes, ctx.data).map((f) => f.detail);
-    if (flags.length) lines.push(`Review flags:\n${flags.map((f) => `- ${f}`).join("\n")}`);
   }
   lines.push(`Case notes:\n${cap(ctx.notes, NOTES_CAP) || "(none)"}`);
   return lines.join("\n\n");

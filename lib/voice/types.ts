@@ -17,12 +17,22 @@ export type VoiceNote = {
   createdAt: string;
 };
 
+export type VoiceAnalysis = {
+  fields: Record<string, string | null>;
+  missing: string[];
+  questionable: { field: string; value: string | null; reason: string }[];
+  complete: boolean;
+  next_question: string;
+};
+
 export type VoiceSummary = {
   reportId?: string;
   value?: string | null;
   currentValue?: string | null;
   noteId?: string;
   error?: string;
+  analyzeToken?: string;
+  analysis?: VoiceAnalysis;
 };
 
 export type VoiceReport = {

@@ -1,6 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { prisma } from "../db";
 import type {
   TranscriptEntry,
+  VoiceAnalysis,
   VoiceMode,
   VoiceProviderName,
   VoiceSessionView,
@@ -27,6 +29,10 @@ function asSummary(value: unknown): VoiceSummary {
   if (typeof s.currentValue === "string" || s.currentValue === null) summary.currentValue = s.currentValue;
   if (typeof s.noteId === "string") summary.noteId = s.noteId;
   if (typeof s.error === "string") summary.error = s.error;
+  if (typeof s.analyzeToken === "string") summary.analyzeToken = s.analyzeToken;
+  if (s.analysis && typeof s.analysis === "object" && !Array.isArray(s.analysis)) {
+    summary.analysis = s.analysis as VoiceAnalysis;
+  }
   return summary;
 }
 
@@ -63,13 +69,15 @@ export async function createVoiceSession(input: {
   sectionKey?: string;
   currentValue?: string | null;
 }): Promise<VoiceSessionView> {
+  const summary: VoiceSummary = { analyzeToken: randomBytes(24).toString("base64url") };
+  if (input.mode === "section") summary.currentValue = input.currentValue ?? null;
   const row = await prisma.voiceSession.create({
     data: {
       caseId: input.caseId,
       provider: input.provider,
       mode: input.mode,
       sectionKey: input.sectionKey ?? null,
-      summary: input.mode === "section" ? { currentValue: input.currentValue ?? null } : undefined,
+      summary,
     },
   });
   return toView(row);
@@ -82,6 +90,15 @@ export async function getVoiceSessionView(id: string): Promise<VoiceSessionView 
 
 export async function setVoiceTranscript(id: string, entries: TranscriptEntry[]): Promise<void> {
   await prisma.voiceSession.update({ where: { id }, data: { transcript: entries } });
+}
+
+export async function setVoiceAnalysis(id: string, analysis: VoiceAnalysis): Promise<void> {
+  const row = await prisma.voiceSession.findUnique({ where: { id }, select: { summary: true } });
+  if (!row) throw new Error("Voice session not found");
+  await prisma.voiceSession.update({
+    where: { id },
+    data: { summary: { ...asSummary(row.summary), analysis } },
+  });
 }
 
 export async function setVoiceRoomName(id: string, roomName: string): Promise<void> {
