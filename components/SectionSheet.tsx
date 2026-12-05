@@ -95,7 +95,7 @@ export function SectionSheet({
                   <MicIcon /> Discuss this section
                 </button>
               ) : (
-                <span className="muted">Voice unavailable - Hey Koala is not configured</span>
+                <span className="muted voice-unavailable-inline">Voice unavailable - Hey Koala is not configured</span>
               )}
             </div>
           </div>
