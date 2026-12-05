@@ -48,6 +48,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ session
     if (index >= 0) current[index] = entry;
     else current.push(entry);
   }
+  const agentSegments = entries.filter((entry) => entry.role === "agent").length;
+  if (agentSegments) console.info("voice agent transcript saved", sessionId, agentSegments);
   await setVoiceTranscript(sessionId, current);
   return NextResponse.json({ ok: true });
 }

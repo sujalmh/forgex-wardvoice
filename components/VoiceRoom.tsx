@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { HeyKoalaCall, type CallStatus, type TranscriptSegment } from "@heykoalaai/client";
 import { useBodyScrollLock } from "@/components/useBodyScrollLock";
+import { isEcho, shouldMuteForStatus, shouldReleaseMicForStatus, SPEAK_GUARD_MS } from "@/lib/voice/echo";
 
 type VoiceMode = "intake" | "section" | "note";
 type Phase = "starting" | "active" | "finishing" | "failed";
@@ -9,7 +10,10 @@ type Turn = { role: "agent" | "clinician"; text: string; segmentId?: string };
 type ReportPayload = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; updatedAt: string };
 type VoiceNote = { id: string; kind: string; title: string; text: string; audioPath: string | null; imagePath: string | null; position: number; createdAt: string };
 type VoiceResult = { report?: ReportPayload; value?: string | null; note?: VoiceNote };
-type StartResponse = { sessionId: string; provider: "heykhoala"; token?: string; roomName?: string; agentName?: string; error?: string };
+type StartResponse = { sessionId: string; provider: "heykhoala"; token?: string; roomName?: string; agentName?: string; firstMessage?: string; error?: string };
+
+const IN_FLIGHT_STARTS = new Map<string, number>();
+const START_GUARD_MS = 8_000;
 type EndResponse = { status?: "completed"; report?: ReportPayload; value?: string | null; note?: VoiceNote; error?: string };
 
 function clock(total: number): string {
@@ -41,6 +45,7 @@ export function VoiceRoom({
   const [callStatus, setCallStatus] = useState<CallStatus>("idle");
   const [transcript, setTranscript] = useState<Turn[]>([]);
   const [muted, setMuted] = useState(false);
+  const [autoMuted, setAutoMuted] = useState(false);
   const [micBlocked, setMicBlocked] = useState(false);
   const [error, setError] = useState("");
   const [elapsed, setElapsed] = useState(0);
@@ -52,6 +57,12 @@ export function VoiceRoom({
   const endingRef = useRef(false);
   const sessionRef = useRef<string | null>(null);
   const reportedErrorRef = useRef("");
+  const startingRef = useRef(false);
+  const callStatusRef = useRef<CallStatus>("idle");
+  const manualMutedRef = useRef(false);
+  const autoMutedRef = useRef(false);
+  const guardRef = useRef<number | null>(null);
+  const lastAgentRef = useRef<{ text: string; at: number } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const transcriptQueue = useRef<Promise<void>>(Promise.resolve());
 
@@ -59,10 +70,83 @@ export function VoiceRoom({
   const roomHeading = mode === "intake" ? "Full report" : mode === "section" ? "Section" : "New note";
   const roomTitle = mode === "section" ? sectionLabel ?? "Section" : mode === "note" ? "New note" : caseTitle;
 
+  function clearGuard() {
+    if (guardRef.current !== null) {
+      window.clearTimeout(guardRef.current);
+      guardRef.current = null;
+    }
+  }
+
+  function muteWhileAgentSpeaks() {
+    clearGuard();
+    autoMutedRef.current = true;
+    setAutoMuted(true);
+    if (!manualMutedRef.current) {
+      void call.setMuted(true).catch((e) => {
+        if (aliveRef.current) setError(e instanceof Error ? e.message : "Could not mute the microphone");
+      });
+    }
+  }
+
+  function releaseMicAfterGuard() {
+    clearGuard();
+    if (manualMutedRef.current) {
+      autoMutedRef.current = false;
+      setAutoMuted(false);
+      return;
+    }
+    guardRef.current = window.setTimeout(() => {
+      guardRef.current = null;
+      if (!aliveRef.current || manualMutedRef.current || callStatusRef.current === "speaking") {
+        if (manualMutedRef.current) {
+          autoMutedRef.current = false;
+          setAutoMuted(false);
+        }
+        return;
+      }
+      void call
+        .setMuted(false)
+        .then(() => {
+          if (!aliveRef.current) return;
+          autoMutedRef.current = false;
+          setAutoMuted(false);
+        })
+        .catch((e) => {
+          if (aliveRef.current) setError(e instanceof Error ? e.message : "Could not unmute the microphone");
+        });
+    }, SPEAK_GUARD_MS);
+  }
+
+  function holdMicMuted() {
+    if (manualMutedRef.current) return;
+    autoMutedRef.current = true;
+    setAutoMuted(true);
+    void call.setMuted(true).catch(() => {});
+    releaseMicAfterGuard();
+  }
+
   function appendSegment(segment: TranscriptSegment) {
-    if (!segment.final || !segment.text.trim()) return;
+    const text = segment.text.trim();
+    if (!text) return;
+    if (segment.speaker === "agent") {
+      lastAgentRef.current = { text, at: Date.now() };
+      console.info("voice agent transcript", segment.final, segment.id);
+      if (!segment.final) return;
+    } else if (segment.final) {
+      const lastAgent = lastAgentRef.current;
+      if (lastAgent && isEcho(text, lastAgent.text, Date.now() - lastAgent.at)) {
+        console.info("echo_suppressed", {
+          sessionId: sessionRef.current,
+          words: text.split(/\s+/).length,
+          elapsedMs: Date.now() - lastAgent.at,
+        });
+        holdMicMuted();
+        return;
+      }
+    }
+    if (!segment.final) return;
     const role = segment.speaker === "user" ? "clinician" : "agent";
-    const entry: Turn = { role, text: segment.text.trim(), segmentId: segment.id };
+    const entry: Turn = { role, text, segmentId: segment.id };
     setTranscript((turns) => {
       const next = [...turns];
       const index = next.findIndex((turn) => turn.segmentId === entry.segmentId);
@@ -99,11 +183,29 @@ export function VoiceRoom({
   }
 
   async function startCall() {
+    if (startingRef.current) return;
+    const startKey = `${caseId}:${mode}`;
+    const now = Date.now();
+    const prior = IN_FLIGHT_STARTS.get(startKey);
+    if (prior !== undefined && now - prior < START_GUARD_MS) {
+      setError("A voice room start is already in progress. Wait for it to open.");
+      setPhase("failed");
+      return;
+    }
+    startingRef.current = true;
+    IN_FLIGHT_STARTS.set(startKey, now);
     setPhase("starting");
     setCallStatus("idle");
+    callStatusRef.current = "idle";
+    setMuted(false);
+    setAutoMuted(false);
     setError("");
     setMicBlocked(false);
     reportedErrorRef.current = "";
+    manualMutedRef.current = false;
+    autoMutedRef.current = false;
+    lastAgentRef.current = null;
+    clearGuard();
     startedRef.current = false;
     activeRef.current = false;
     endingRef.current = false;
@@ -119,6 +221,9 @@ export function VoiceRoom({
         throw new Error(json?.error || "Could not start the voice room");
       }
       sessionRef.current = json.sessionId;
+      if (json.firstMessage) {
+        lastAgentRef.current = { text: json.firstMessage, at: Date.now() };
+      }
       await call.start({ token: json.token });
       if (!aliveRef.current) {
         await call.end().catch(() => {});
@@ -142,6 +247,9 @@ export function VoiceRoom({
       setError(code ? `${code}: ${message}` : message);
       setPhase("failed");
       reportVoiceError(code ?? "start_failed", message);
+    } finally {
+      startingRef.current = false;
+      IN_FLIGHT_STARTS.delete(startKey);
     }
   }
 
@@ -152,6 +260,7 @@ export function VoiceRoom({
     }
     try {
       await call.setMuted(false);
+      manualMutedRef.current = false;
       setMicBlocked(false);
       setError("");
     } catch (e) {
@@ -161,8 +270,10 @@ export function VoiceRoom({
   }
 
   async function toggleMute() {
+    const next = !manualMutedRef.current;
     try {
-      await call.toggleMute();
+      await call.setMuted(next);
+      manualMutedRef.current = next;
       setMicBlocked(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not change the microphone");
@@ -223,7 +334,12 @@ export function VoiceRoom({
     aliveRef.current = true;
     const offs = [
       call.on("status", (status) => {
-        if (aliveRef.current) setCallStatus(status);
+        if (!aliveRef.current) return;
+        callStatusRef.current = status;
+        setCallStatus(status);
+        if (shouldMuteForStatus(status)) muteWhileAgentSpeaks();
+        else if (shouldReleaseMicForStatus(status)) releaseMicAfterGuard();
+        else if (status === "ended") clearGuard();
       }),
       call.on("transcript", (segment) => {
         if (aliveRef.current) appendSegment(segment);
@@ -231,7 +347,11 @@ export function VoiceRoom({
       call.on("muted", (isMuted) => {
         if (!aliveRef.current) return;
         setMuted(isMuted);
-        if (!isMuted) setMicBlocked(false);
+        if (!isMuted) {
+          autoMutedRef.current = false;
+          setAutoMuted(false);
+          setMicBlocked(false);
+        }
       }),
       call.on("error", (err) => {
         if (!aliveRef.current) return;
@@ -242,6 +362,9 @@ export function VoiceRoom({
       }),
       call.on("ended", () => {
         if (!aliveRef.current) return;
+        clearGuard();
+        autoMutedRef.current = false;
+        setAutoMuted(false);
         setCallStatus("ended");
         if (endingRef.current) return;
         if (activeRef.current && startedRef.current) {
@@ -260,6 +383,7 @@ export function VoiceRoom({
     return () => {
       aliveRef.current = false;
       activeRef.current = false;
+      clearGuard();
       offs.forEach((off) => off());
       void call.end();
     };
@@ -292,8 +416,9 @@ export function VoiceRoom({
     if (phase === "starting") return { tone: "processing", label: "Opening the voice room" };
     if (phase === "finishing") return { tone: "processing", label: mode === "note" ? "Creating the note from the call" : mode === "section" ? "Updating the section from the call" : "Generating the report from the call" };
     if (micBlocked) return { tone: "warning", label: "Microphone blocked — allow access, then retry" };
+    if (callStatus === "speaking") return { tone: "speaking", label: "Agent speaking — mic muted" };
+    if (autoMuted) return { tone: "connected", label: "Mic muted while agent speaks" };
     if (muted) return { tone: "connected", label: "Muted" };
-    if (callStatus === "speaking") return { tone: "speaking", label: "Agent speaking" };
     if (callStatus === "thinking") return { tone: "processing", label: "Agent thinking" };
     if (callStatus === "listening") return { tone: "listening", label: "Listening" };
     if (callStatus === "connecting") return { tone: "processing", label: "Connecting" };
@@ -358,8 +483,15 @@ export function VoiceRoom({
               <button type="button" className="btn btn-sm btn-primary" onClick={() => void startCall()}>Try again</button>
             ) : (
               <>
-                <button type="button" className="btn btn-sm" onClick={() => void toggleMute()} disabled={!active} aria-pressed={muted}>
-                  {muted ? "Unmute" : "Mute"}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void toggleMute()}
+                  disabled={!active || callStatus === "speaking" || autoMuted}
+                  aria-pressed={autoMuted || muted}
+                  title={autoMuted ? "The mic is muted while the agent speaks" : undefined}
+                >
+                  {autoMuted ? "Mic muted" : muted ? "Unmute" : "Mute"}
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => void endSession()} disabled={!active}>
                   {phase === "finishing" ? "Finishing…" : "Finish"}

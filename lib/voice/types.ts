@@ -61,6 +61,7 @@ export type VoiceStartResult = {
   token: string;
   roomName: string;
   agentName: string;
+  firstMessage: string;
 };
 
 export type VoiceEndResult = { status: VoiceStatus; report?: VoiceReport; value?: string | null; note?: VoiceNote };

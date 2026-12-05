@@ -88,6 +88,21 @@ export async function getVoiceSessionView(id: string): Promise<VoiceSessionView 
   return row ? toView(row) : null;
 }
 
+export async function findOpenVoiceSession(
+  caseId: string,
+  mode: VoiceMode
+): Promise<VoiceSessionView | null> {
+  const row = await prisma.voiceSession.findFirst({
+    where: {
+      caseId,
+      mode,
+      status: { in: ["active", "processing"] },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return row ? toView(row) : null;
+}
+
 export async function setVoiceTranscript(id: string, entries: TranscriptEntry[]): Promise<void> {
   await prisma.voiceSession.update({ where: { id }, data: { transcript: entries } });
 }

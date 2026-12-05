@@ -118,25 +118,25 @@ export const config = {
   get heykhoalaVadConfig() {
     return {
       min_silence_duration: 0.55,
-      activation_threshold: 0.5,
+      activation_threshold: 0.65,
       min_speech_duration: 0.05,
       prefix_padding_duration: 0.5,
       min_endpointing_delay: 0.3,
       max_endpointing_delay: 1.5,
-      min_interruption_duration: 0.5,
+      min_interruption_duration: 0.8,
       min_interruption_words: 0,
       resume_false_interruption: true,
       false_interruption_timeout: 0.9,
     };
   },
   get heykhoalaNoiseCancellation() {
-    return process.env.HEYKOALA_NOISE_CANCELLATION === "true";
+    return process.env.HEYKOALA_NOISE_CANCELLATION !== "false";
   },
   get heykhoalaNoiseCancellationProvider() {
-    return optional("HEYKOALA_NOISE_CANCELLATION_PROVIDER", "krisp");
+    return optional("HEYKOALA_NOISE_CANCELLATION_PROVIDER", "krisp_viva");
   },
   get heykhoalaNoiseCancellationLevel() {
-    return Number(optional("HEYKOALA_NOISE_CANCELLATION_LEVEL", "100"));
+    return Number(optional("HEYKOALA_NOISE_CANCELLATION_LEVEL", "75"));
   },
   get appBaseUrl() {
     return process.env.APP_BASE_URL || "";

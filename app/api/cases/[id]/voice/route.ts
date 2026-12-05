@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCase, isFinalized } from "@/lib/cases";
 import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
-import { createVoiceSession, setVoiceRoomName, setVoiceStatus } from "@/lib/voice/sessions";
+import { createVoiceSession, findOpenVoiceSession, setVoiceRoomName, setVoiceStatus } from "@/lib/voice/sessions";
+import { getInterviewConfig } from "@/lib/voice/interview";
 import { heykhoalaEnabled, startHeyKoalaRoom } from "@/lib/voice/heykhoala";
 import type { VoiceMode, VoiceStartResult } from "@/lib/voice/types";
 
@@ -46,9 +47,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
   }
 
+  const open = await findOpenVoiceSession(id, mode);
+  if (open) {
+    return NextResponse.json(
+      {
+        error: "A voice room is already active for this case. Finish it before starting another.",
+        sessionId: open.id,
+      },
+      { status: 409 }
+    );
+  }
+
   const session = await createVoiceSession({ caseId: id, provider: "heykhoala", mode, sectionKey, currentValue });
 
   try {
+    const interview = await getInterviewConfig(session.id);
     const room = await startHeyKoalaRoom({ sessionId: session.id, caseId: id, mode, sectionKey });
     await setVoiceRoomName(session.id, room.roomName);
     console.info("voice room started", session.id, room.roomName);
@@ -58,6 +71,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       token: room.token,
       roomName: room.roomName,
       agentName: room.agentName,
+      firstMessage: interview.firstMessage,
     };
     return NextResponse.json(result, { status: 201 });
   } catch (e) {
