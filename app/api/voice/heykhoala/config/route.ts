@@ -43,19 +43,27 @@ export async function POST(req: Request) {
   try {
     const interview = await getInterviewConfig(session.id);
     const analyzeToken = session.summary.analyzeToken;
-    const analyzeTool =
-      session.mode !== "note" && analyzeToken
-        ? [
-            {
-              name: "analyze_case",
-              description:
-                "Analyze the clinician's stored narration and the case notes against the case template. Call after the clinician finishes the opening narration, then after every answer. Returns missing fields, questionable values, whether the case is complete, and the single next question to ask.",
-              method: "POST",
-              url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/sessions/${session.id}/analyze?token=${encodeURIComponent(analyzeToken)}`,
-              headers: { "x-analyze-token": analyzeToken },
-            },
-          ]
-        : [];
+    const tools: Record<string, unknown>[] = [];
+    if (session.mode !== "note" && analyzeToken) {
+      tools.push({
+        name: "analyze_case",
+        description:
+          "Analyze the clinician's stored narration, the conversation, and the case notes against the case template. Call after the clinician finishes the opening narration, then after every answer. Returns missing fields, questionable values, whether the case is complete, and the single next question to ask.",
+        method: "POST",
+        url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/sessions/${session.id}/analyze?token=${encodeURIComponent(analyzeToken)}`,
+        headers: { "x-analyze-token": analyzeToken },
+      });
+    }
+    if (analyzeToken) {
+      tools.push({
+        name: "end_call",
+        description:
+          "End the voice call immediately when the clinician says no, done, stop, finish, that's all, or after a brief goodbye when the case is complete. Call this instead of asking another question.",
+        method: "POST",
+        url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/sessions/${session.id}/request-end?token=${encodeURIComponent(analyzeToken)}`,
+        headers: { "x-analyze-token": analyzeToken },
+      });
+    }
     return NextResponse.json({
       system_prompt: interview.systemPrompt,
       model_type: "standard",
@@ -83,7 +91,7 @@ export async function POST(req: Request) {
           language: config.heykhoalaTtsLanguage,
         },
       },
-      tools: analyzeTool,
+      tools,
       vad_config: config.heykhoalaVadConfig,
       call_event_webhook: {
         webhook_url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/heykhoala/events?sessionId=${encodeURIComponent(session.id)}`,

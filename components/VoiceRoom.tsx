@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { HeyKoalaCall, type CallStatus, type TranscriptSegment } from "@heykoalaai/client";
 import { useBodyScrollLock } from "@/components/useBodyScrollLock";
-import { isEcho, shouldMuteForStatus, shouldReleaseMicForStatus, SPEAK_GUARD_MS } from "@/lib/voice/echo";
+import { isEcho, normalizeSpeech, shouldMuteForStatus, shouldReleaseMicForStatus, SPEAK_GUARD_MS } from "@/lib/voice/echo";
 
 type VoiceMode = "intake" | "section" | "note";
 type Phase = "starting" | "active" | "finishing" | "failed";
@@ -11,6 +11,8 @@ type ReportPayload = { id: string; data: Record<string, string | null>; approval
 type VoiceNote = { id: string; kind: string; title: string; text: string; audioPath: string | null; imagePath: string | null; position: number; createdAt: string };
 type VoiceResult = { report?: ReportPayload; value?: string | null; note?: VoiceNote };
 type StartResponse = { sessionId: string; provider: "heykhoala"; token?: string; roomName?: string; agentName?: string; firstMessage?: string; error?: string };
+type ServerTranscriptEntry = { role: "agent" | "clinician"; text: string; segmentId?: string; at?: string };
+type SessionSnapshot = { transcript?: ServerTranscriptEntry[]; summary?: { endRequested?: boolean } };
 
 const IN_FLIGHT_STARTS = new Map<string, number>();
 const START_GUARD_MS = 8_000;
@@ -63,6 +65,8 @@ export function VoiceRoom({
   const autoMutedRef = useRef(false);
   const guardRef = useRef<number | null>(null);
   const lastAgentRef = useRef<{ text: string; at: number } | null>(null);
+  const autoEndRef = useRef(false);
+  const autoEndTimerRef = useRef<number | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const transcriptQueue = useRef<Promise<void>>(Promise.resolve());
 
@@ -149,7 +153,12 @@ export function VoiceRoom({
     const entry: Turn = { role, text, segmentId: segment.id };
     setTranscript((turns) => {
       const next = [...turns];
-      const index = next.findIndex((turn) => turn.segmentId === entry.segmentId);
+      let index = next.findIndex((turn) => turn.segmentId === entry.segmentId);
+      if (index < 0) {
+        index = next.findIndex(
+          (turn) => turn.role === entry.role && normalizeSpeech(turn.text) === normalizeSpeech(entry.text)
+        );
+      }
       if (index >= 0) next[index] = entry;
       else next.push(entry);
       return next;
@@ -168,6 +177,34 @@ export function VoiceRoom({
       .catch((e) => {
         if (aliveRef.current) setError(e instanceof Error ? e.message : "Could not save the live transcript");
       });
+  }
+
+  function mergeServerTranscript(entries: ServerTranscriptEntry[]) {
+    if (!entries.length) return;
+    setTranscript((turns) => {
+      const result: Turn[] = [];
+      const seenIds = new Set<string>();
+      const seenText = new Set<string>();
+      for (const entry of entries) {
+        const text = entry.text.trim();
+        if (!text) continue;
+        const key = `${entry.role}|${normalizeSpeech(text)}`;
+        if ((entry.segmentId && seenIds.has(entry.segmentId)) || seenText.has(key)) continue;
+        result.push({ role: entry.role, text, segmentId: entry.segmentId });
+        if (entry.segmentId) seenIds.add(entry.segmentId);
+        seenText.add(key);
+      }
+      for (const turn of turns) {
+        const text = turn.text.trim();
+        if (!text) continue;
+        const key = `${turn.role}|${normalizeSpeech(text)}`;
+        if ((turn.segmentId && seenIds.has(turn.segmentId)) || seenText.has(key)) continue;
+        result.push(turn);
+        if (turn.segmentId) seenIds.add(turn.segmentId);
+        seenText.add(key);
+      }
+      return result;
+    });
   }
 
   function reportVoiceError(code: string, message: string) {
@@ -205,6 +242,11 @@ export function VoiceRoom({
     manualMutedRef.current = false;
     autoMutedRef.current = false;
     lastAgentRef.current = null;
+    autoEndRef.current = false;
+    if (autoEndTimerRef.current !== null) {
+      window.clearTimeout(autoEndTimerRef.current);
+      autoEndTimerRef.current = null;
+    }
     clearGuard();
     startedRef.current = false;
     activeRef.current = false;
@@ -384,12 +426,52 @@ export function VoiceRoom({
       aliveRef.current = false;
       activeRef.current = false;
       clearGuard();
+      if (autoEndTimerRef.current !== null) {
+        window.clearTimeout(autoEndTimerRef.current);
+        autoEndTimerRef.current = null;
+      }
       offs.forEach((off) => off());
       void call.end();
     };
     // The call owns one room for its whole lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [call]);
+
+  useEffect(() => {
+    if (!active) return;
+    const sessionId = sessionRef.current;
+    if (!sessionId) return;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/voice/sessions/${sessionId}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const snapshot = (await res.json()) as SessionSnapshot;
+        if (cancelled || !aliveRef.current) return;
+        if (snapshot.transcript?.length) mergeServerTranscript(snapshot.transcript);
+        if (snapshot.summary?.endRequested && !autoEndRef.current) {
+          autoEndRef.current = true;
+          autoEndTimerRef.current = window.setTimeout(() => {
+            if (aliveRef.current) void endSession();
+          }, 2000);
+        }
+      } catch {
+        // A missed poll is harmless; the next one retries.
+      }
+    };
+    const id = window.setInterval(() => void tick(), 1000);
+    void tick();
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      if (autoEndTimerRef.current !== null) {
+        window.clearTimeout(autoEndTimerRef.current);
+        autoEndTimerRef.current = null;
+      }
+    };
+    // The poll follows this room's session for its lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

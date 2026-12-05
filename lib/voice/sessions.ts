@@ -33,6 +33,7 @@ function asSummary(value: unknown): VoiceSummary {
   if (s.analysis && typeof s.analysis === "object" && !Array.isArray(s.analysis)) {
     summary.analysis = s.analysis as VoiceAnalysis;
   }
+  if (typeof s.endRequested === "boolean") summary.endRequested = s.endRequested;
   return summary;
 }
 
@@ -113,6 +114,15 @@ export async function setVoiceAnalysis(id: string, analysis: VoiceAnalysis): Pro
   await prisma.voiceSession.update({
     where: { id },
     data: { summary: { ...asSummary(row.summary), analysis } },
+  });
+}
+
+export async function setVoiceEndRequested(id: string): Promise<void> {
+  const row = await prisma.voiceSession.findUnique({ where: { id }, select: { summary: true } });
+  if (!row) throw new Error("Voice session not found");
+  await prisma.voiceSession.update({
+    where: { id },
+    data: { summary: { ...asSummary(row.summary), endRequested: true } },
   });
 }
 

@@ -15,6 +15,7 @@ const RawAnalysis = z.object({
   fields: z.record(z.string(), z.string().nullable()).default({}),
   missing: z.array(z.string()).default([]),
   questionable: z.array(Questionable).default([]),
+  accepted: z.array(z.string()).default([]),
   complete: z.boolean().default(false),
   next_question: z.string().default(""),
 });
@@ -44,6 +45,9 @@ export async function analyzeCase(args: {
   sectionLabel?: string;
   currentValue?: string | null;
   source: string;
+  conversation: string;
+  lastQuestion: string;
+  previousAccepted: string[];
   sessionId: string;
 }): Promise<VoiceAnalysis> {
   const scoped =
@@ -62,22 +66,26 @@ export async function analyzeCase(args: {
 
   const system = [
     "You are a clinical documentation analyst for an English discharge report.",
-    "Extract facts from the clinician's narration and the case notes into the listed template fields. Never invent or infer facts that are not stated.",
+    "Extract facts from the conversation and case notes into the listed template fields. Never invent or infer facts that are not stated.",
     'Use null when a field is not stated. If the clinician explicitly says a fact is unknown or not known, write "unknown" and do not list that field as missing.',
-    "Mark a field questionable when its value is incorrect, internally contradictory, irrelevant to that field, or belongs in another field. Examples: a medication recorded as a diagnosis, or a discharge date before the admission date. Do not mark a field questionable merely because it is incomplete.",
-    "missing = every field that still has no usable value. complete = true only when missing and questionable are both empty.",
-    "next_question = exactly one short question for the clinician about the most important missing or questionable item, phrased to be asked aloud. Empty when complete. If a value is questionable, ask for clarification and briefly name the problem.",
+    "Mark a field questionable only when its value is clinically or materially incorrect, internally contradictory, irrelevant to that field, or belongs in another field. Paraphrases, synonyms, rounding, and equivalent time expressions are not questionable. For example, 'more than a week' and 'past one week' are equivalent; never ask the clinician to confirm a clear statement.",
+    "Use the conversation order and the most recent assistant question to interpret short answers such as 'one week', 'yes', or 'no'. A short answer usually answers the most recent question.",
+    "missing = every field that still has no usable value and is not accepted/unknown. accepted = fields the clinician has accepted, said were fine/leave it, or said are unknown; never ask for an accepted field again. Keep any accepted value.",
+    "complete = true only when there are no unresolved missing or questionable fields. next_question = exactly one short question about the most important unresolved missing or questionable field; empty when complete. Do not repeat a question that the conversation already answers.",
     "Return only one JSON object, with no prose or markdown fences.",
   ].join("\n");
 
   const user = [
     scope,
     `Template fields:\n${fieldLines}`,
-    `Clinician narration and case notes:\n${args.source.slice(0, MAX_NOTES_CHARS) || "(none)"}`,
+    `Conversation so far:\n${args.conversation || "(none)"}`,
+    `Most recent assistant question:\n${args.lastQuestion || "(none)"}`,
+    `Case notes and prior clinical context:\n${args.source.slice(0, MAX_NOTES_CHARS) || "(none)"}`,
     ...(args.mode === "section" && args.currentValue
       ? [`Current value of this section:\n${args.currentValue}`]
       : []),
-    'Return JSON exactly in this shape: {"fields": {"<template key>": string|null}, "missing": ["<template key>"], "questionable": [{"field": "<template key>", "value": string|null, "reason": string}], "complete": boolean, "next_question": string}',
+    `Previously accepted or unknown fields:\n${args.previousAccepted.join(", ") || "(none)"}`,
+    'Return JSON exactly in this shape: {"fields": {"<template key>": string|null}, "missing": ["<template key>"], "questionable": [{"field": "<template key>", "value": string|null, "reason": string}], "accepted": ["<template key>"], "complete": boolean, "next_question": string}',
   ].join("\n\n");
 
   const raw = await chat({
@@ -97,24 +105,28 @@ export async function analyzeCase(args: {
     fields[field.key] = typeof value === "string" ? value : null;
   }
 
-  const missing = new Set(parsed.missing.filter((key) => keys.has(key)));
+  const accepted = new Set(args.previousAccepted.filter((key) => keys.has(key)));
+  for (const key of parsed.accepted) if (keys.has(key)) accepted.add(key);
+
+  const missing = new Set(parsed.missing.filter((key) => keys.has(key) && !accepted.has(key)));
   for (const field of scoped) {
-    if (!fields[field.key]?.trim()) missing.add(field.key);
+    if (!accepted.has(field.key) && !fields[field.key]?.trim()) missing.add(field.key);
   }
   const questionable = parsed.questionable
-    .filter((item) => keys.has(item.field) && item.reason.trim())
+    .filter((item) => keys.has(item.field) && !accepted.has(item.field) && item.reason.trim())
     .map((item) => ({
       field: item.field,
       value: item.value ?? fields[item.field] ?? null,
       reason: item.reason.trim(),
     }));
 
-  const complete = parsed.complete && missing.size === 0 && questionable.length === 0;
+  const complete = missing.size === 0 && questionable.length === 0;
   const next = complete ? "" : parsed.next_question.trim() || nextQuestion(scoped, [...missing], questionable);
   return {
     fields,
     missing: [...missing],
     questionable,
+    accepted: [...accepted],
     complete,
     next_question: next,
   };

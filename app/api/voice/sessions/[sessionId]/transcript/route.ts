@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVoiceSessionView, setVoiceTranscript } from "@/lib/voice/sessions";
 import type { TranscriptEntry } from "@/lib/voice/types";
+import { normalizeSpeech } from "@/lib/voice/echo";
 
 const MAX_SEGMENTS = 50;
 const MAX_TEXT = 4000;
@@ -42,9 +43,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ session
 
   const current = [...session.transcript];
   for (const entry of entries) {
-    const index = entry.segmentId
-      ? current.findIndex((item) => item.segmentId === entry.segmentId)
-      : current.findIndex((item) => item.text === entry.text && item.role === entry.role);
+    let index = -1;
+    if (entry.role === "agent") {
+      index = current.findIndex(
+        (item) => item.role === "agent" && normalizeSpeech(item.text) === normalizeSpeech(entry.text)
+      );
+    }
+    if (index < 0 && entry.segmentId) {
+      index = current.findIndex((item) => item.segmentId === entry.segmentId);
+    }
+    if (index < 0) {
+      index = current.findIndex((item) => item.text === entry.text && item.role === entry.role);
+    }
     if (index >= 0) current[index] = entry;
     else current.push(entry);
   }

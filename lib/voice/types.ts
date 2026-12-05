@@ -21,6 +21,7 @@ export type VoiceAnalysis = {
   fields: Record<string, string | null>;
   missing: string[];
   questionable: { field: string; value: string | null; reason: string }[];
+  accepted: string[];
   complete: boolean;
   next_question: string;
 };
@@ -33,6 +34,7 @@ export type VoiceSummary = {
   error?: string;
   analyzeToken?: string;
   analysis?: VoiceAnalysis;
+  endRequested?: boolean;
 };
 
 export type VoiceReport = {
