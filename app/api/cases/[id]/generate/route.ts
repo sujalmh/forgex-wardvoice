@@ -6,6 +6,8 @@ import { caseSourceText } from "@/lib/case-source";
 import { extractReport } from "@/lib/ai/extract";
 import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (await isFinalized(id)) {

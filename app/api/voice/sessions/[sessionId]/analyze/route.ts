@@ -14,6 +14,8 @@ import {
   setVoiceTranscript,
 } from "@/lib/voice/sessions";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
   const session = await getVoiceSessionView(sessionId);

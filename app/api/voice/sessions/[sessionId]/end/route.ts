@@ -4,6 +4,8 @@ import { completeVoiceSession } from "@/lib/voice/interview";
 import type { VoiceEndResult } from "@/lib/voice/types";
 import { getBlock } from "@/lib/blocks";
 
+export const maxDuration = 60;
+
 export async function POST(_: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
   const session = await getVoiceSessionView(sessionId);
