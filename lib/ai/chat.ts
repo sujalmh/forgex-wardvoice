@@ -9,15 +9,24 @@ export type Message = { role: "system" | "user" | "assistant"; content: string |
 
 const TIMEOUT_MS = 240_000;
 
-function endpoint(baseUrl: string | undefined, path: string): string {
-  return `${(baseUrl ?? config.llmBaseUrl).replace(/\/+$/, "")}${path}`;
+function endpoint(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}${path}`;
 }
 
-function authHeaders(apiKey: string | undefined, sessionId: string): Record<string, string> {
+function isOpenCodeHost(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return host === "opencode.ai" || host.endsWith(".opencode.ai");
+  } catch {
+    return false;
+  }
+}
+
+function authHeaders(apiKey: string, baseUrl: string, sessionId: string): Record<string, string> {
   return {
-    authorization: `Bearer ${apiKey ?? config.llmApiKey}`,
+    authorization: `Bearer ${apiKey}`,
     "content-type": "application/json",
-    "x-opencode-session": sessionId,
+    ...(isOpenCodeHost(baseUrl) ? { "x-opencode-session": sessionId } : {}),
   };
 }
 
@@ -41,8 +50,8 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   return fetch(url, init);
 }
 
-// Direct call to the OpenCode Go Chat Completions endpoint. Returns the
-// assistant message text; every caller asks for JSON and parses it itself.
+// Direct call to the configured OpenAI-compatible Chat Completions endpoint.
+// Returns the assistant message text; every caller asks for JSON and parses it itself.
 export async function chat(opts: {
   model: string;
   messages: Message[];
@@ -51,11 +60,13 @@ export async function chat(opts: {
   baseUrl?: string;
   json?: boolean;
 }): Promise<string> {
+  const baseUrl = opts.baseUrl ?? config.llmBaseUrl;
+  const apiKey = opts.apiKey ?? config.llmApiKey;
   let res: Response;
   try {
-    res = await send(endpoint(opts.baseUrl, "/chat/completions"), {
+    res = await send(endpoint(baseUrl, "/chat/completions"), {
       method: "POST",
-      headers: authHeaders(opts.apiKey, opts.sessionId),
+      headers: authHeaders(apiKey, baseUrl, opts.sessionId),
       body: JSON.stringify({
         model: opts.model,
         messages: opts.messages,
@@ -64,21 +75,23 @@ export async function chat(opts: {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
-    throw new Error(`OpenCode request failed: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`LLM request failed: ${e instanceof Error ? e.message : String(e)}`);
   }
-  if (!res.ok) throw new Error(`OpenCode ${res.status}: ${await errorMessage(res)}`);
+  if (!res.ok) throw new Error(`LLM ${res.status}: ${await errorMessage(res)}`);
   const data = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
   const content = data.choices?.[0]?.message?.content;
-  if (typeof content !== "string") throw new Error("OpenCode returned no message content");
+  if (typeof content !== "string") throw new Error("LLM returned no message content");
   return content;
 }
 
 export async function listModels(opts?: { apiKey?: string; baseUrl?: string }): Promise<string[]> {
-  const res = await send(endpoint(opts?.baseUrl, "/models"), {
-    headers: authHeaders(opts?.apiKey, "models"),
+  const baseUrl = opts?.baseUrl ?? config.llmBaseUrl;
+  const apiKey = opts?.apiKey ?? config.llmApiKey;
+  const res = await send(endpoint(baseUrl, "/models"), {
+    headers: authHeaders(apiKey, baseUrl, "models"),
     signal: AbortSignal.timeout(60_000),
   });
-  if (!res.ok) throw new Error(`OpenCode ${res.status}: ${await errorMessage(res)}`);
+  if (!res.ok) throw new Error(`LLM ${res.status}: ${await errorMessage(res)}`);
   const data = (await res.json()) as { data?: { id?: string }[] };
   return (data.data ?? []).map((m) => m.id).filter((id): id is string => Boolean(id)).sort();
 }

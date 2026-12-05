@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { getTemplate, getPrompt } from "../templates/registry";
 import { zodForTemplate } from "../templates/validation";
-import { complete } from "./providers";
+import { config } from "../config";
+import { chat } from "./chat";
 
 function stripFences(s: string): string {
   const t = s.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -11,9 +12,12 @@ function stripFences(s: string): string {
 }
 
 function llm(system: string, user: string, sessionId?: string): Promise<string> {
-  return complete({
-    system,
-    messages: [{ role: "user", content: user }],
+  return chat({
+    model: config.llmModel,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
     sessionId: sessionId ?? "report",
     json: true,
   });

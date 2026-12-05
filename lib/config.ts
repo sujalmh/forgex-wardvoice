@@ -29,13 +29,13 @@ export const config = {
     return required("LLM_API_KEY");
   },
   get llmModel() {
-    return optional("LLM_MODEL", "deepseek-v4.1-flash");
+    return required("LLM_MODEL");
   },
   get audioSttModel() {
-    return optional("AUDIO_STT_MODEL", "mimo-v2.6-flash");
+    return process.env.AUDIO_STT_MODEL || required("LLM_MODEL");
   },
   get llmBaseUrl() {
-    return optional("LLM_BASE_URL", "https://opencode.ai/inference/go/openai/v1");
+    return required("LLM_BASE_URL");
   },
   get imageOcrProvider() {
     return optional("IMAGE_OCR_PROVIDER", "");
@@ -50,7 +50,7 @@ export const config = {
     return process.env.IMAGE_OCR_BASE_URL || undefined;
   },
   get visionTestModels() {
-    return optional("VISION_TEST_MODELS", "deepseek-v4.1-flash,mimo-v2.6-flash")
+    return (process.env.VISION_TEST_MODELS || process.env.IMAGE_OCR_MODEL || "")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
@@ -75,36 +75,6 @@ export const config = {
   },
   get hospitalName() {
     return optional("HOSPITAL_NAME", "General Hospital");
-  },
-  get bedrockRegion() {
-    return optional("BEDROCK_REGION", "ap-south-1");
-  },
-  get bedrockModelId() {
-    return process.env.BEDROCK_MODEL_ID || "";
-  },
-  get bedrockMaxTokens() {
-    return Number(optional("BEDROCK_MAX_TOKENS", "4096"));
-  },
-  get bedrockTemperature() {
-    return Number(optional("BEDROCK_TEMPERATURE", "0.2"));
-  },
-  get bedrockGuardrailId() {
-    return process.env.BEDROCK_GUARDRAIL_ID || "";
-  },
-  get bedrockGuardrailVersion() {
-    return process.env.BEDROCK_GUARDRAIL_VERSION || "";
-  },
-  get bedrockUseDefaultCredentials() {
-    return process.env.BEDROCK_USE_DEFAULT_CREDENTIALS === "true";
-  },
-  get awsAccessKeyId() {
-    return process.env.AWS_ACCESS_KEY_ID || "";
-  },
-  get awsSecretAccessKey() {
-    return process.env.AWS_SECRET_ACCESS_KEY || "";
-  },
-  get awsSessionToken() {
-    return process.env.AWS_SESSION_TOKEN || "";
   },
   get voiceProvider() {
     return configuredVoiceProvider();

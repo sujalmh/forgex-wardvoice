@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { config } from "../config";
 import { stripFences } from "./ocr";
-import { chat, listModels, type ContentPart } from "./opencode";
+import { chat, listModels, type ContentPart } from "./chat";
 
 // Production audio pipeline, mirroring lib/ai/ocr.ts: one system prompt, one
 // JSON output schema, one shared path for voice blocks and the audio-test
@@ -48,7 +48,7 @@ function audioPart(audio: Buffer, mimeType: string): ContentPart {
   if (clean === "audio/wav" || clean === "audio/x-wav") return { type: "input_audio", input_audio: { data: b64, format: "wav" } };
   if (clean === "audio/mpeg" || clean === "audio/mp3") return { type: "input_audio", input_audio: { data: b64, format: "mp3" } };
   if (clean === "audio/ogg" || clean === "audio/flac" || clean === "audio/x-flac" || clean === "audio/mp4" || clean === "audio/x-m4a") {
-    // mimo takes these as a data URI with no format field.
+    // Some OpenAI-compatible audio models take these as a data URI with no format field.
     return { type: "input_audio", input_audio: { data: `data:${clean};base64,${b64}` } };
   }
   throw new Error("Unsupported audio type. Use wav, mp3, ogg, m4a, or flac.");
@@ -80,14 +80,12 @@ export async function transcribeWithModel(model: string, audio: Buffer, mimeType
   return raw.trim();
 }
 
-// The Go /models endpoint carries no modality metadata, so the audio test
-// page lists every mimo model and lets the tester pick.
+// The /models endpoint carries no modality metadata, so the audio test page
+// lists all models and lets the tester pick an audio-capable one.
 export async function listSttTestModels(): Promise<string[]> {
-  const models = await listModels();
-  return models.filter((m) => m.startsWith("mimo-"));
+  return listModels();
 }
 
 export function testSttModel(model: string, audio: Buffer, mimeType: string, sessionId: string): Promise<string> {
-  if (!model.startsWith("mimo-")) throw new Error("Audio test is limited to mimo models.");
   return transcribeWithModel(model, audio, mimeType, sessionId);
 }

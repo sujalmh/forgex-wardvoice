@@ -12,9 +12,9 @@ Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_
 - Next.js App Router, TypeScript strict
 - Prisma + local Postgres (`DATABASE_URL` in `.env`, never hardcoded)
 - Local disk `uploads/` for audio (path in DB only)
-- Cloud: OpenCode Go (OpenAI-compatible v2 endpoint, `LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1`, `LLM_MODEL=deepseek-v4.1-flash`, `x-opencode-session` per request) for extraction and image OCR; audio transcription via `AUDIO_STT_MODEL` (default `mimo-v2.6-flash`, same Go endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
+- LLM: one OpenAI-compatible Chat Completions client driven by `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; no provider branch. `x-opencode-session` is sent only when the base URL host is `opencode.ai`. Audio transcription uses `AUDIO_STT_MODEL` (defaults to `LLM_MODEL`, same endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_*` (unset = feature disabled, APIs 503, UI hidden).
 - PDF: one template-driven renderer (`lib/pdf/document.ts` for export, `lib/pdf/pdf-engine.tsx` for print preview)
-- Voice room: `lib/voice/` Hey Koala Web Call only (`POST /webCall`, `X-API-Key`); requires `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `NEXT_PUBLIC_LIVEKIT_URL`, `APP_BASE_URL`. The browser joins LiveKit with the server token and persists `lk.transcription` segments; the app ends the session and completes from the stored transcript. Bedrock Converse is used for report reasoning when `BEDROCK_MODEL_ID` + AWS credentials exist; otherwise OpenCode Go. Voice sessions/transcripts persist in `VoiceSession`; never store the room token.
+- Voice room: `lib/voice/` Hey Koala Web Call only (`POST /webCall`, `X-API-Key`); requires `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `NEXT_PUBLIC_LIVEKIT_URL`, `APP_BASE_URL`. The browser joins LiveKit with the server token and persists `lk.transcription` segments; the app ends the session and completes from the stored transcript. Voice sessions/transcripts persist in `VoiceSession`; never store the room token.
 
 ## Working Principles (must follow)
 1. No overengineering. MVP only. No queues, no auth roles, no S3.
@@ -41,9 +41,9 @@ Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_
 ## Agent workflow
 
 - **Interface session:** user-facing only. Understands the user, writes briefs, prompts the orchestrator, relays progress and blockers. Does not edit code, run builds, start servers, take screenshots, or test.
-- **Orchestrator:** one top-level T3 thread. Owns the plan, milestones, file ownership, subagent assignment, integration review, verification and commits. Model `opencode-go/deepseek-v4.1-flash` variant `max` for itself and every worker.
+- **Orchestrator:** one top-level T3 thread. Owns the plan, milestones, file ownership, subagent assignment, integration review, verification and commits. Use the thread's configured model at `max` reasoning for itself and every worker.
 - **Workers:** scoped implementation with non-overlapping file ownership. One workstream each. Run targeted checks and report evidence.
-- **Critic:** a separate top-level thread on `opencode-go/glm-5.3` variant `max`. Reviews screenshots and UX only. No code edits. The same critic thread re-reviews after fixes.
+- **Critic:** a separate top-level thread on the configured critic model at `max` reasoning. Reviews screenshots and UX only. No code edits. The same critic thread re-reviews after fixes.
 - **Flow:** user → interface → orchestrator → workers. Results go worker → orchestrator → interface → user. The UI gate runs after functional work: the orchestrator captures screenshots, the interface passes them to the critic, the critic returns P0/P1/P2, the orchestrator implements, the interface sends new screenshots to the same critic, and the loop repeats until pass.
 - **Rules:** the interface never does execution work. The orchestrator never asks the user directly; it reports to the interface. No agent edits outside its ownership. Verification is evidence-based.
 

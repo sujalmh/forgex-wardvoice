@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { config } from "../config";
-import { chat } from "./opencode";
+import { chat } from "./chat";
 
 export function imageOcrEnabled(): boolean {
   return config.imageOcrProvider !== "" && config.imageOcrModel !== "";
@@ -147,7 +147,7 @@ async function ocrWithModel(
 }
 
 // Vision-test offers only the configured models (default first), not the
-// full provider list, so testers compare the default against the fallback.
+// full model list, so testers compare the configured models.
 export function listVisionTestModels(): string[] {
   return config.visionTestModels;
 }

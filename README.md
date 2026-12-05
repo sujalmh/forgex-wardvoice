@@ -1,10 +1,14 @@
 # Discharge Report AI — MVP
 
-Case notes as ordered blocks → Generate → edit/review → Save / Print PDF, plus a voice room for a clinician-led discharge interview.
+Case notes as ordered blocks → Generate → edit/review → Save / Print PDF, plus a Hey Koala voice room for a clinician-led discharge interview.
 
 ## Run
 
-1. Copy `.env.example` to `.env`; set `DATABASE_URL`, `LLM_API_KEY`, and optionally the Bedrock/Hey Koala values below.
+1. Copy `.env.example` to `.env`; set `DATABASE_URL` and the three LLM values:
+   - `LLM_BASE_URL` — OpenAI-compatible base URL (for example `https://openrouter.ai/api/v1`)
+   - `LLM_MODEL`
+   - `LLM_API_KEY`
+   Optionally set the Hey Koala voice and image OCR values below.
 2. `npm install`
 3. Apply migrations:
    - Existing/Supabase database: `npm run db:migrate` (uses session port 5432 for Prisma locks).
@@ -15,30 +19,42 @@ Verify with `npx tsc --noEmit`, `npm run build`, `npx prisma validate`.
 
 ## Core flow
 
-New case → add blocks: text / Dictate (browser mic → `AUDIO_STT_MODEL`) / Upload audio → image/PDF OCR (when `IMAGE_OCR_PROVIDER` is set) → Generate Report → review each section: approve, edit, give feedback, or **Discuss this section** in a scoped voice room → Save → Finalize → Print / Export PDF.
+New case → add blocks: text / mic or upload audio (`AUDIO_STT_MODEL`, defaults to `LLM_MODEL`) / image or PDF OCR (when `IMAGE_OCR_PROVIDER` is set) → Generate Report → review each section: approve, edit, give feedback, or **Discuss this section** in a scoped voice room → Save → Finalize → Print / Export PDF.
 
-**Voice room** (case header) interviews the clinician for missing or ambiguous facts, then generates the report from the notes plus the call transcript. End the room to generate; approve sections as usual. The local provider uses browser Web Speech STT, SpeechSynthesis TTS, and the configured reasoning provider, with a typed fallback. Completed intake transcripts are part of the case source for Generate, Improve, and Checks; scoped section rooms only update their section.
+**Voice room** (case header) interviews the clinician for missing or ambiguous facts, then generates the report from the notes plus the call transcript. The room uses Hey Koala Web Call + LiveKit; the browser joins with the server token, final LiveKit transcription segments are persisted, and ending the room completes the report. Completed intake transcripts are part of the case source for Generate, Improve, and Checks; scoped section rooms only update their section.
 
-## Reasoning
+## LLM provider
 
-- Default: OpenCode Go (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`).
-- Bedrock: set `BEDROCK_MODEL_ID` plus `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` (or `BEDROCK_USE_DEFAULT_CREDENTIALS=true` with an instance role). `BEDROCK_REGION` defaults to `ap-south-1`. Reports and section updates use Bedrock's Converse API; without a model ID or credentials the app falls back to OpenCode Go. No model ID is hardcoded.
+One OpenAI-compatible Chat Completions client, configured only by:
 
-## Voice providers
+- `LLM_BASE_URL`
+- `LLM_MODEL`
+- `LLM_API_KEY`
 
-- **Local (default):** no Hey Koala env needed. Works with a mic or typed replies.
-- **Hey Koala:** set `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `HEYKOALA_LIVEKIT_URL`, and `APP_BASE_URL` (public HTTPS origin for webhooks). The app then uses `POST /webCall`, returns the LiveKit token to the browser, serves the agent config webhook, and downloads the transcript on `call.analysis_completed` before generating the report. `HEYKOALA_LLM_MODEL`/`STT`/`TTS` are optional per-call overrides; when blank the platform defaults apply.
+OpenRouter example:
+
+```
+LLM_BASE_URL="https://openrouter.ai/api/v1"
+LLM_MODEL="<model-id>"
+LLM_API_KEY="<key>"
+```
+
+No provider is built in and no URL or model is hardcoded. `x-opencode-session` is sent only when the configured base URL host is `opencode.ai`; other providers get only the bearer token.
+
+## Voice (Hey Koala)
+
+Set `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `NEXT_PUBLIC_LIVEKIT_URL`, and `APP_BASE_URL` (public HTTPS origin for webhooks). The app uses `POST /webCall` with `X-API-Key`, returns the LiveKit token to the browser, serves the agent config webhook, and persists final LiveKit transcription segments. Without credentials the app still runs; voice endpoints return 503 and the voice entries show `Voice unavailable - Hey Koala is not configured`.
 
 Voice endpoints:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| POST | `/api/cases/[id]/voice` | Start an intake or section room; returns local greeting or Hey Koala join details |
+| POST | `/api/cases/[id]/voice` | Start a note, intake, or section room; returns LiveKit join details |
 | GET | `/api/voice/sessions/[sessionId]` | Session status, transcript, result summary |
-| POST | `/api/voice/sessions/[sessionId]/turn` | Local agent turn (typed or transcribed speech) |
-| POST | `/api/voice/sessions/[sessionId]/end` | Finalize locally, or wait for Hey Koala analysis |
-| POST | `/api/voice/heykhoala/config` | Agent config webhook (system prompt, greeting, tools/limits) |
-| POST | `/api/voice/heykhoala/events` | Call events; downloads transcript and generates on analysis |
+| POST | `/api/voice/sessions/[sessionId]/transcript` | Persist final LiveKit segments |
+| POST | `/api/voice/sessions/[sessionId]/end` | Complete from the stored transcript |
+| POST | `/api/voice/heykhoala/config` | Agent config webhook |
+| POST | `/api/voice/heykhoala/events` | Call events (observability only) |
 
 ## Add a template
 
