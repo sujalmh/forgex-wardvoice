@@ -3,6 +3,7 @@ import { getCase, isFinalized } from "@/lib/cases";
 import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 import { createVoiceSession, findOpenVoiceSession, setVoiceRoomName, setVoiceStatus } from "@/lib/voice/sessions";
 import { getInterviewConfig } from "@/lib/voice/interview";
+import { publicOriginReachable } from "@/lib/voice/origin";
 import { heykhoalaEnabled, startHeyKoalaRoom } from "@/lib/voice/heykhoala";
 import type { VoiceMode, VoiceStartResult } from "@/lib/voice/types";
 
@@ -17,6 +18,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   if (!heykhoalaEnabled()) {
     return NextResponse.json({ error: "Voice unavailable - Hey Koala is not configured" }, { status: 503 });
+  }
+  if (!(await publicOriginReachable())) {
+    return NextResponse.json(
+      { error: "Voice unavailable - APP_BASE_URL is not reachable. Restart the tunnel and retry." },
+      { status: 503 }
+    );
   }
 
   const body = await req.json().catch(() => null);

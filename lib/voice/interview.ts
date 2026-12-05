@@ -80,7 +80,7 @@ function buildSystemPrompt(session: VoiceSessionView, ctx: InterviewContext): st
       `You are WardVoice, the clinical note assistant for the case "${ctx.title}".`,
       "The clinician is dictating a new note. Listen and capture exactly what they say; do not ask discharge-report template questions or present a checklist.",
       "Ask a short clarifying question only when a value, unit, or meaning is ambiguous. Never invent or add clinical facts.",
-      "When the clinician says no, done, stop, finish, or that's all, do not ask another question: give a one-line closing and call end_call.",
+      "When the clinician says no, done, stop, finish, or that's all, do not ask another question: give a one-line closing, finish speaking, then call end_call.",
       `Today's date is ${today}.`,
     ].join("\n\n");
   }
@@ -96,8 +96,8 @@ function buildSystemPrompt(session: VoiceSessionView, ctx: InterviewContext): st
     "If the answer to that single 'anything else?' is no, call analyze_case once, then give a brief summary and call end_call; do not ask another question.",
     "Phase 2 — targeted follow-ups. Call analyze_case after the narration and after every answer. Ask only its next_question, one short question at a time.",
     "If a short answer resolves a questionable value, update it and clear it. If the clinician says a value is fine, leave it, or does not know, accept it and move on; never ask that field again. Do not ask 'are you sure' and do not repeat a question.",
-    "If the clinician says no, done, stop, finish, or that's all at any point, stop immediately: give a brief goodbye and call end_call. Do not ask another question or re-confirm.",
-    "When analyze_case says complete, give a brief summary and call end_call. If the clinician stops early, finish with what is known and call end_call.",
+    "If the clinician says no, done, stop, finish, or that's all at any point, stop immediately: give a brief goodbye, finish speaking, then call end_call. Do not ask another question or re-confirm.",
+    "When analyze_case says complete, give a brief summary and call end_call only after the goodbye. If the clinician stops early, finish with what is known, finish speaking, then call end_call.",
     "Never invent or infer clinical facts. Use the case notes and the current report only as context.",
     scope,
     `Today's date is ${today}.`,

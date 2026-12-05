@@ -46,6 +46,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ sessionId
     return NextResponse.json(result);
   } catch (e) {
     console.error("voice session completion failed", e instanceof Error ? e.message : "unknown error");
+    await setVoiceStatus(sessionId, "active", { error: "Completion failed" }).catch(() => {});
     return NextResponse.json({ error: "Voice session could not be completed" }, { status: 502 });
   }
 }

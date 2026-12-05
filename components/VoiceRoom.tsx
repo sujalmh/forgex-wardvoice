@@ -13,6 +13,24 @@ type VoiceResult = { report?: ReportPayload; value?: string | null; note?: Voice
 type StartResponse = { sessionId: string; provider: "heykhoala"; token?: string; roomName?: string; agentName?: string; firstMessage?: string; error?: string };
 type ServerTranscriptEntry = { role: "agent" | "clinician"; text: string; segmentId?: string; at?: string };
 type SessionSnapshot = { transcript?: ServerTranscriptEntry[]; summary?: { endRequested?: boolean } };
+type PendingTranscript = { role: "agent" | "clinician"; text: string; at: string; segmentId?: string };
+
+async function fetchWithRetry(url: string, init: RequestInit, attempts = 4): Promise<Response> {
+  let last: unknown;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const res = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(10_000) });
+      if (res.status < 500) return res;
+      last = new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      last = e;
+    }
+    if (attempt < attempts - 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400 * 2 ** attempt));
+    }
+  }
+  throw last instanceof Error ? last : new Error("Network request failed");
+}
 
 const IN_FLIGHT_STARTS = new Map<string, number>();
 const START_GUARD_MS = 8_000;
@@ -49,6 +67,8 @@ export function VoiceRoom({
   const [muted, setMuted] = useState(false);
   const [autoMuted, setAutoMuted] = useState(false);
   const [micBlocked, setMicBlocked] = useState(false);
+  const [connectionLost, setConnectionLost] = useState(false);
+  const [finishRetry, setFinishRetry] = useState(false);
   const [error, setError] = useState("");
   const [elapsed, setElapsed] = useState(0);
 
@@ -67,8 +87,9 @@ export function VoiceRoom({
   const lastAgentRef = useRef<{ text: string; at: number } | null>(null);
   const autoEndRef = useRef(false);
   const autoEndTimerRef = useRef<number | null>(null);
+  const pendingTranscriptsRef = useRef<PendingTranscript[]>([]);
+  const transcriptFlushRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const listRef = useRef<HTMLDivElement | null>(null);
-  const transcriptQueue = useRef<Promise<void>>(Promise.resolve());
 
   const active = phase === "active";
   const roomHeading = mode === "intake" ? "Full report" : mode === "section" ? "Section" : "New note";
@@ -129,6 +150,35 @@ export function VoiceRoom({
     releaseMicAfterGuard();
   }
 
+  async function flushTranscripts(): Promise<boolean> {
+    const job = transcriptFlushRef.current.then(
+      async () => {
+        const sessionId = sessionRef.current;
+        if (!sessionId) return false;
+        while (pendingTranscriptsRef.current.length) {
+          const batch = pendingTranscriptsRef.current.slice(0, 50);
+          try {
+            const res = await fetchWithRetry(`/api/voice/sessions/${sessionId}/transcript`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ segments: batch }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          } catch {
+            if (aliveRef.current) setConnectionLost(true);
+            return false;
+          }
+          pendingTranscriptsRef.current.splice(0, batch.length);
+        }
+        if (aliveRef.current) setConnectionLost(false);
+        return true;
+      },
+      async () => false
+    );
+    transcriptFlushRef.current = job;
+    return job;
+  }
+
   function appendSegment(segment: TranscriptSegment) {
     const text = segment.text.trim();
     if (!text) return;
@@ -163,20 +213,13 @@ export function VoiceRoom({
       else next.push(entry);
       return next;
     });
-    const sessionId = sessionRef.current;
-    if (!sessionId) return;
-    transcriptQueue.current = transcriptQueue.current
-      .then(async () => {
-        const res = await fetch(`/api/voice/sessions/${sessionId}/transcript`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ segments: [{ ...entry, at: new Date().toISOString() }] }),
-        });
-        if (!res.ok) throw new Error("Could not save the live transcript");
-      })
-      .catch((e) => {
-        if (aliveRef.current) setError(e instanceof Error ? e.message : "Could not save the live transcript");
-      });
+    pendingTranscriptsRef.current.push({
+      role,
+      text,
+      at: new Date().toISOString(),
+      ...(entry.segmentId ? { segmentId: entry.segmentId } : {}),
+    });
+    void flushTranscripts();
   }
 
   function mergeServerTranscript(entries: ServerTranscriptEntry[]) {
@@ -238,6 +281,10 @@ export function VoiceRoom({
     setAutoMuted(false);
     setError("");
     setMicBlocked(false);
+    setConnectionLost(false);
+    setFinishRetry(false);
+    pendingTranscriptsRef.current = [];
+    transcriptFlushRef.current = Promise.resolve(true);
     reportedErrorRef.current = "";
     manualMutedRef.current = false;
     autoMutedRef.current = false;
@@ -329,15 +376,29 @@ export function VoiceRoom({
     activeRef.current = false;
     setPhase("finishing");
     await call.end().catch(() => {});
-    await transcriptQueue.current;
+    const saved = await flushTranscripts();
+    if (!saved) {
+      if (!aliveRef.current) return;
+      endingRef.current = false;
+      setFinishRetry(true);
+      setPhase("failed");
+      return;
+    }
     try {
-      const res = await fetch(`/api/voice/sessions/${sessionId}/end`, { method: "POST" });
+      const res = await fetchWithRetry(`/api/voice/sessions/${sessionId}/end`, { method: "POST" });
       const json = (await res.json().catch(() => null)) as EndResponse | null;
       if (!aliveRef.current) return;
       if (!res.ok) throw new Error(json?.error ?? "Could not finish the voice room");
       if (json?.status !== "completed") throw new Error("Could not finish the voice room");
+      setConnectionLost(false);
+      setFinishRetry(false);
       if (mode === "note") {
-        if (!json.note) throw new Error("No speech was captured. Try again to create the note.");
+        if (!json.note) {
+          endingRef.current = false;
+          setError("No speech was captured. Try again to create the note.");
+          setPhase("failed");
+          return;
+        }
         onApplied({ note: json.note });
         return;
       }
@@ -354,11 +415,47 @@ export function VoiceRoom({
       const report = (latestJson?.report ?? latestJson) as ReportPayload | null;
       if (!latestRes.ok || !report?.id) throw new Error("The report could not be loaded");
       onApplied({ report });
-    } catch (e) {
+    } catch {
       if (!aliveRef.current) return;
       endingRef.current = false;
-      setError(e instanceof Error ? e.message : "Could not finish the voice room");
+      setFinishRetry(true);
+      setConnectionLost(true);
       setPhase("failed");
+    }
+  }
+
+  function scheduleAutoEnd() {
+    if (autoEndRef.current) return;
+    autoEndRef.current = true;
+    if (callStatusRef.current === "speaking") {
+      console.info("end_call_while_speaking", sessionRef.current);
+    }
+    const requestedAt = Date.now();
+    const check = () => {
+      if (!aliveRef.current) return;
+      if (callStatusRef.current === "speaking") {
+        autoEndTimerRef.current = window.setTimeout(check, 250);
+        return;
+      }
+      const remaining = 2_000 - (Date.now() - requestedAt);
+      if (remaining > 0) {
+        autoEndTimerRef.current = window.setTimeout(check, remaining);
+        return;
+      }
+      autoEndTimerRef.current = null;
+      void endSession();
+    };
+    autoEndTimerRef.current = window.setTimeout(check, 2_000);
+  }
+
+  async function retryConnection() {
+    setError("");
+    setConnectionLost(false);
+    const saved = await flushTranscripts();
+    if (!saved) return;
+    if (finishRetry) {
+      setFinishRetry(false);
+      await endSession();
     }
   }
 
@@ -449,12 +546,7 @@ export function VoiceRoom({
         const snapshot = (await res.json()) as SessionSnapshot;
         if (cancelled || !aliveRef.current) return;
         if (snapshot.transcript?.length) mergeServerTranscript(snapshot.transcript);
-        if (snapshot.summary?.endRequested && !autoEndRef.current) {
-          autoEndRef.current = true;
-          autoEndTimerRef.current = window.setTimeout(() => {
-            if (aliveRef.current) void endSession();
-          }, 2000);
-        }
+        if (snapshot.summary?.endRequested) scheduleAutoEnd();
       } catch {
         // A missed poll is harmless; the next one retries.
       }
@@ -494,6 +586,7 @@ export function VoiceRoom({
   }, [transcript]);
 
   const status = (() => {
+    if (connectionLost) return { tone: "warning", label: "Connection lost - retry" };
     if (phase === "failed") return { tone: "failed", label: "Session failed" };
     if (phase === "starting") return { tone: "processing", label: "Opening the voice room" };
     if (phase === "finishing") return { tone: "processing", label: mode === "note" ? "Creating the note from the call" : mode === "section" ? "Updating the section from the call" : "Generating the report from the call" };
@@ -537,7 +630,14 @@ export function VoiceRoom({
         </div>
 
         <div className="voice-notices">
-          {error && <p className="banner banner-error" role="alert">{error}</p>}
+          {connectionLost ? (
+            <div className="banner banner-error voice-mic-notice" role="alert">
+              <span>Connection lost - retry</span>
+              <button type="button" className="btn btn-sm" onClick={() => void retryConnection()}>Retry</button>
+            </div>
+          ) : (
+            error && <p className="banner banner-error" role="alert">{error}</p>
+          )}
           {micBlocked && (
             <div className="banner banner-info voice-mic-notice">
               <span>Microphone access is blocked. Allow microphone access, then retry.</span>
@@ -562,7 +662,11 @@ export function VoiceRoom({
         <div className="voice-foot">
           <div className="voice-controls">
             {phase === "failed" ? (
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => void startCall()}>Try again</button>
+              finishRetry ? (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => void retryConnection()}>Retry finish</button>
+              ) : (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => void startCall()}>Try again</button>
+              )
             ) : (
               <>
                 <button
