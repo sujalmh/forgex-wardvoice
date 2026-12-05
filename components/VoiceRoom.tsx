@@ -51,6 +51,7 @@ export function VoiceRoom({
   const activeRef = useRef(false);
   const endingRef = useRef(false);
   const sessionRef = useRef<string | null>(null);
+  const reportedErrorRef = useRef("");
   const listRef = useRef<HTMLDivElement | null>(null);
   const transcriptQueue = useRef<Promise<void>>(Promise.resolve());
 
@@ -85,11 +86,24 @@ export function VoiceRoom({
       });
   }
 
+  function reportVoiceError(code: string, message: string) {
+    const sessionId = sessionRef.current;
+    const text = `${code}: ${message}`;
+    if (!sessionId || reportedErrorRef.current === text) return;
+    reportedErrorRef.current = text;
+    void fetch(`/api/voice/sessions/${sessionId}/error`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, message }),
+    }).catch(() => {});
+  }
+
   async function startCall() {
     setPhase("starting");
     setCallStatus("idle");
     setError("");
     setMicBlocked(false);
+    reportedErrorRef.current = "";
     startedRef.current = false;
     activeRef.current = false;
     endingRef.current = false;
@@ -110,14 +124,24 @@ export function VoiceRoom({
         await call.end().catch(() => {});
         return;
       }
+      if (!call.isActive) {
+        const message = "The call ended before it started. Try again.";
+        setPhase("failed");
+        setError((current) => current || `ended_before_start: ${message}`);
+        reportVoiceError("ended_before_start", message);
+        return;
+      }
       startedRef.current = true;
       activeRef.current = true;
       setPhase("active");
     } catch (e) {
       if (!aliveRef.current) return;
-      if ((e as { code?: string }).code === "microphone_failed") setMicBlocked(true);
-      setError(e instanceof Error ? e.message : "Could not start the voice room");
+      const code = (e as { code?: string }).code;
+      const message = e instanceof Error ? e.message : "Could not start the voice room";
+      if (code === "microphone_failed") setMicBlocked(true);
+      setError(code ? `${code}: ${message}` : message);
       setPhase("failed");
+      reportVoiceError(code ?? "start_failed", message);
     }
   }
 
@@ -211,13 +235,25 @@ export function VoiceRoom({
       }),
       call.on("error", (err) => {
         if (!aliveRef.current) return;
-        setError(err.message);
+        setError(`${err.code}: ${err.message}`);
         if (err.code === "microphone_failed") setMicBlocked(true);
+        if (!endingRef.current) setPhase("failed");
+        reportVoiceError(err.code, err.message);
       }),
       call.on("ended", () => {
         if (!aliveRef.current) return;
         setCallStatus("ended");
-        if (activeRef.current && !endingRef.current) void endSession();
+        if (endingRef.current) return;
+        if (activeRef.current && startedRef.current) {
+          void endSession();
+          return;
+        }
+        if (!startedRef.current) {
+          const message = "The call ended before it started. Check the config webhook and retry.";
+          setError(`ended_before_start: ${message}`);
+          setPhase("failed");
+          reportVoiceError("ended_before_start", message);
+        }
       }),
     ];
     void startCall();

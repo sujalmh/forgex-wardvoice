@@ -49,7 +49,9 @@ export async function startHeyKoalaRoom(opts: {
   const body: Json = {
     participant_name: "Clinician",
     participant_identity: opts.sessionId,
-    webhook_url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/heykhoala/config`,
+    // The session id travels in the URL so the config webhook can resolve the
+    // session before the /webCall response lets us store the room name.
+    webhook_url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/heykhoala/config?sessionId=${encodeURIComponent(opts.sessionId)}`,
     metadata: {
       sessionId: opts.sessionId,
       caseId: opts.caseId,

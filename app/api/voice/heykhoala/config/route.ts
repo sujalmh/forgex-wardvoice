@@ -17,12 +17,28 @@ export async function POST(req: Request) {
     input.metadata && typeof input.metadata === "object" && !Array.isArray(input.metadata)
       ? (input.metadata as Record<string, unknown>)
       : {};
+  const querySessionId = new URL(req.url, "http://localhost").searchParams.get("sessionId") ?? "";
+  const metadataSessionId = typeof metadata.sessionId === "string" ? metadata.sessionId : "";
+  const topLevelSessionId = typeof input.sessionId === "string" ? input.sessionId : "";
+  const participantIdentity = typeof input.participant_identity === "string" ? input.participant_identity : "";
 
-  let session = roomName ? await findVoiceSessionByRoom(roomName) : null;
-  if (!session && typeof metadata.sessionId === "string") {
-    session = await getVoiceSessionView(metadata.sessionId);
-  }
-  if (!session || session.status !== "active") return NextResponse.json({ allow: false });
+  // Resolve by the id carried in the webhook URL first: the agent can call this
+  // before /webCall lets the start route store the room name.
+  let session = querySessionId ? await getVoiceSessionView(querySessionId) : null;
+  if (!session && roomName) session = await findVoiceSessionByRoom(roomName);
+  if (!session && metadataSessionId) session = await getVoiceSessionView(metadataSessionId);
+  if (!session && topLevelSessionId) session = await getVoiceSessionView(topLevelSessionId);
+  if (!session && participantIdentity) session = await getVoiceSessionView(participantIdentity);
+  const active = Boolean(session && session.status === "active");
+  console.info("heykoala config", {
+    roomName: roomName || null,
+    querySessionId: querySessionId || null,
+    metadataSessionId: metadataSessionId || null,
+    resolvedSessionId: session?.id ?? null,
+    status: session?.status ?? null,
+    allow: active,
+  });
+  if (!session || !active) return NextResponse.json({ allow: false });
 
   try {
     const interview = await getInterviewConfig(session.id);
@@ -56,7 +72,7 @@ export async function POST(req: Request) {
       tools: [],
       vad_config: config.heykhoalaVadConfig,
       call_event_webhook: {
-        webhook_url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/heykhoala/events`,
+        webhook_url: `${config.appBaseUrl.replace(/\/+$/, "")}/api/voice/heykhoala/events?sessionId=${encodeURIComponent(session.id)}`,
         call_events: CALL_EVENTS,
       },
       metadata,

@@ -51,6 +51,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const room = await startHeyKoalaRoom({ sessionId: session.id, caseId: id, mode, sectionKey });
     await setVoiceRoomName(session.id, room.roomName);
+    console.info("voice room started", session.id, room.roomName);
     const result: VoiceStartResult = {
       sessionId: session.id,
       provider: "heykhoala",

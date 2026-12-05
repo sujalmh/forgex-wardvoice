@@ -8,7 +8,8 @@ export async function POST(req: Request) {
     const event = body as Record<string, unknown>;
     const type =
       typeof event.type === "string" ? event.type : typeof event.event === "string" ? event.event : "unknown";
-    console.info("heykoala call event", type, Object.keys(event).join(","));
+    const sessionId = new URL(req.url, "http://localhost").searchParams.get("sessionId");
+    console.info("heykoala call event", type, sessionId ? `session=${sessionId}` : "session=unknown", Object.keys(event).join(","));
   }
   return NextResponse.json({ ok: true });
 }
