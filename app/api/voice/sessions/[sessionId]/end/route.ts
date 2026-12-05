@@ -32,14 +32,12 @@ export async function POST(_: Request, { params }: { params: Promise<{ sessionId
     return NextResponse.json(result);
   }
 
-  if (session.status === "failed" && session.provider === "heykhoala") {
+  if (session.status === "failed") {
     return NextResponse.json({ error: "Voice session failed" }, { status: 409 });
   }
 
-  if (session.provider === "heykhoala") {
-    if (session.status === "analyzing") return NextResponse.json({ status: "analyzing" });
-    if (session.status === "active") await setVoiceStatus(sessionId, "processing");
-    return NextResponse.json({ status: "processing" });
+  if (session.status === "processing") {
+    return NextResponse.json({ error: "The voice room is already finishing" }, { status: 409 });
   }
 
   await setVoiceStatus(sessionId, "processing");

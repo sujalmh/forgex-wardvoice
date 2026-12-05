@@ -1379,3 +1379,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
   .voice-controls .btn { flex: 1 1 0; }
   .voice-controls .btn-primary { margin-left: 0; min-width: 0; }
 }
+
+.voice-unavailable { margin: 10px 16px 0; color: var(--warning); font-size: 12.5px; }
+
+.voice-unavailable-copy { margin: 14px 0 0; color: var(--warning); font-size: 12.5px; }

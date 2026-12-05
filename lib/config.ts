@@ -8,14 +8,14 @@ function optional(name: string, fallback: string): string {
   return process.env[name] || fallback;
 }
 
-const VOICE_PROVIDERS = ["heykhoala_mock", "heykhoala"] as const;
+const VOICE_PROVIDERS = ["heykhoala"] as const;
 type ConfiguredVoiceProvider = (typeof VOICE_PROVIDERS)[number];
 
 export function configuredVoiceProvider(): ConfiguredVoiceProvider {
-  const value = optional("VOICE_PROVIDER", "heykhoala_mock");
+  const value = optional("VOICE_PROVIDER", "heykhoala");
   if (!VOICE_PROVIDERS.includes(value as ConfiguredVoiceProvider)) {
     throw new Error(
-      `Invalid VOICE_PROVIDER "${value}". Expected "heykhoala_mock" or "heykhoala".`
+      `Invalid VOICE_PROVIDER "${value}". Expected "heykhoala".`
     );
   }
   return value as ConfiguredVoiceProvider;
@@ -116,10 +116,7 @@ export const config = {
     return process.env.HEYKOALA_API_KEY || "";
   },
   get heykhoalaLivekitUrl() {
-    return process.env.HEYKOALA_LIVEKIT_URL || "";
-  },
-  get heykhoalaTemperature() {
-    return Number(optional("HEYKOALA_TEMPERATURE", "0.3"));
+    return process.env.NEXT_PUBLIC_LIVEKIT_URL || "";
   },
   get heykhoalaMaxCallDuration() {
     return Number(optional("HEYKOALA_MAX_CALL_DURATION", "480"));
@@ -132,24 +129,6 @@ export const config = {
   },
   get heykhoalaInactivityMessage() {
     return optional("HEYKOALA_INACTIVITY_MESSAGE", "Are you still there?");
-  },
-  get heykhoalaLlmProvider() {
-    return process.env.HEYKOALA_LLM_PROVIDER || "";
-  },
-  get heykhoalaLlmModel() {
-    return process.env.HEYKOALA_LLM_MODEL || "";
-  },
-  get heykhoalaSttProvider() {
-    return process.env.HEYKOALA_STT_PROVIDER || "";
-  },
-  get heykhoalaSttModel() {
-    return process.env.HEYKOALA_STT_MODEL || "";
-  },
-  get heykhoalaTtsProvider() {
-    return process.env.HEYKOALA_TTS_PROVIDER || "";
-  },
-  get heykhoalaTtsModel() {
-    return process.env.HEYKOALA_TTS_MODEL || "";
   },
   get heykhoalaNoiseCancellation() {
     return process.env.HEYKOALA_NOISE_CANCELLATION === "true";

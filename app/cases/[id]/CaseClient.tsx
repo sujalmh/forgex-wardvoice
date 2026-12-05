@@ -48,6 +48,7 @@ export function CaseClient({
   initialStatus,
   initialReport,
   initialFlags,
+  voiceAvailable,
   templates,
   initialTemplateId,
 }: {
@@ -59,6 +60,7 @@ export function CaseClient({
   initialStatus: string;
   initialReport: ReportRow | null;
   initialFlags: ReviewFlag[];
+  voiceAvailable: boolean;
   templates: TemplateDefinition[];
   initialTemplateId: string;
 }) {
@@ -623,7 +625,13 @@ export function CaseClient({
               </div>
               <div className="case-actions">
                 {!report && !finalized && (
-                  <button type="button" className="btn btn-sm" onClick={() => setVoice({ mode: "intake" })}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setVoice({ mode: "intake" })}
+                    disabled={!voiceAvailable}
+                    title={voiceAvailable ? undefined : "Voice unavailable - Hey Koala is not configured"}
+                  >
                     Voice intake
                   </button>
                 )}
@@ -658,6 +666,9 @@ export function CaseClient({
 
         <div className="container-wide">
           {error && <p className="banner banner-error" role="alert">{error}</p>}
+          {!voiceAvailable && !report && !finalized && (
+            <p className="voice-unavailable-copy">Voice unavailable - Hey Koala is not configured</p>
+          )}
 
           <div className={`review-grid${report ? " has-report" : ""}`}>
             <div className="review-main">
@@ -815,7 +826,8 @@ export function CaseClient({
                 imageEnabled={imageEnabled}
                 onAdd={addText}
                 onUploadFiles={postFiles}
-                onVoiceNote={!finalized ? () => setVoice({ mode: "note" }) : undefined}
+                voiceAvailable={voiceAvailable}
+                onVoiceNote={!finalized && voiceAvailable ? () => setVoice({ mode: "note" }) : undefined}
                 onDelete={removeBlock}
                 onMove={moveBlock}
                 onSaveBlock={saveBlock}
@@ -848,6 +860,7 @@ export function CaseClient({
             setOpenKey(null);
             setVoice({ mode: "section", sectionKey: openField.key });
           }}
+          voiceAvailable={voiceAvailable}
           discussDisabled={finalized}
           onApproveNext={() => approveAndNext(openField.key)}
           onClose={() => setOpenKey(null)}

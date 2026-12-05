@@ -14,7 +14,7 @@ Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_
 - Local disk `uploads/` for audio (path in DB only)
 - Cloud: OpenCode Go (OpenAI-compatible v2 endpoint, `LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1`, `LLM_MODEL=deepseek-v4.1-flash`, `x-opencode-session` per request) for extraction and image OCR; audio transcription via `AUDIO_STT_MODEL` (default `mimo-v2.6-flash`, same Go endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_PROVIDER` (unset = feature disabled, APIs 503, UI hidden)
 - PDF: one template-driven renderer (`lib/pdf/document.ts` for export, `lib/pdf/pdf-engine.tsx` for print preview)
-- Voice room: `lib/voice/` provider layer; local browser voice is default, Hey Koala Web Call is env-gated (`HEYKOALA_*`, `APP_BASE_URL`, `HEYKOALA_LIVEKIT_URL`). Bedrock Converse is used for reasoning when `BEDROCK_MODEL_ID` + AWS credentials exist; otherwise OpenCode Go. Voice sessions/transcripts persist in `VoiceSession`; never store the room token.
+- Voice room: `lib/voice/` Hey Koala Web Call only (`POST /webCall`, `X-API-Key`); requires `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `NEXT_PUBLIC_LIVEKIT_URL`, `APP_BASE_URL`. The browser joins LiveKit with the server token and persists `lk.transcription` segments; the app ends the session and completes from the stored transcript. Bedrock Converse is used for report reasoning when `BEDROCK_MODEL_ID` + AWS credentials exist; otherwise OpenCode Go. Voice sessions/transcripts persist in `VoiceSession`; never store the room token.
 
 ## Working Principles (must follow)
 1. No overengineering. MVP only. No queues, no auth roles, no S3.

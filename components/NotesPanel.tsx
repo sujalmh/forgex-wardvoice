@@ -35,6 +35,7 @@ export function NotesPanel({
   imageEnabled,
   onAdd,
   onUploadFiles,
+  voiceAvailable,
   onVoiceNote,
   onDelete,
   onMove,
@@ -45,6 +46,7 @@ export function NotesPanel({
   audioJob: ProcessingJob | null;
   imageJob: ProcessingJob | null;
   imageEnabled: boolean;
+  voiceAvailable: boolean;
   onAdd: () => void;
   onUploadFiles: (files: File[]) => void;
   onVoiceNote?: () => void;
@@ -166,6 +168,9 @@ export function NotesPanel({
           Upload
         </button>
       </div>
+      {!voiceAvailable && (
+        <p className="voice-unavailable">Voice unavailable - Hey Koala is not configured</p>
+      )}
       <div className="notes-sub-actions">
         <div className="seg" role="group" aria-label="Filter notes by type">
           {(

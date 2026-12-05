@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { getCase, isFinalized } from "@/lib/cases";
-import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 import { config } from "@/lib/config";
+import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 import { createVoiceSession, setVoiceRoomName, setVoiceStatus } from "@/lib/voice/sessions";
 import { heykhoalaEnabled, startHeyKoalaRoom } from "@/lib/voice/heykhoala";
-import { startHeyKoalaMockRoom } from "@/lib/voice/heykhoala-mock";
 import type { VoiceMode, VoiceStartResult } from "@/lib/voice/types";
 
 const MAX_CURRENT_VALUE_CHARS = 20_000;
@@ -15,6 +14,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!c) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (await isFinalized(id)) {
     return NextResponse.json({ error: "Case is finalized. Reopen it to make changes." }, { status: 409 });
+  }
+  if (!heykhoalaEnabled()) {
+    return NextResponse.json({ error: "Voice unavailable - Hey Koala is not configured" }, { status: 503 });
   }
 
   const body = await req.json().catch(() => null);
@@ -45,32 +47,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
   }
 
-  const useReal = config.voiceProvider === "heykhoala";
-  if (useReal && !heykhoalaEnabled()) {
-    return NextResponse.json({ error: "Hey Koala voice is not configured" }, { status: 503 });
-  }
-
-  const provider = useReal ? "heykhoala" : "heykhoala_mock";
-  const session = await createVoiceSession({ caseId: id, provider, mode, sectionKey, currentValue });
-
-  if (!useReal) {
-    try {
-      const room = await startHeyKoalaMockRoom({ sessionId: session.id });
-      const result: VoiceStartResult = {
-        sessionId: session.id,
-        provider: "heykhoala_mock",
-        firstMessage: room.firstMessage,
-        callId: room.callId,
-        roomName: room.roomName,
-        agentName: room.agentName,
-      };
-      return NextResponse.json(result, { status: 201 });
-    } catch (e) {
-      console.error("mock voice room start failed", e instanceof Error ? e.message : "unknown error");
-      await setVoiceStatus(session.id, "failed", { error: "Could not start the voice room" });
-      return NextResponse.json({ error: "Could not start the voice room" }, { status: 502 });
-    }
-  }
+  const session = await createVoiceSession({ caseId: id, provider: "heykhoala", mode, sectionKey, currentValue });
 
   try {
     const room = await startHeyKoalaRoom({ sessionId: session.id, caseId: id, mode, sectionKey });

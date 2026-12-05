@@ -14,6 +14,7 @@ export function SectionSheet({
   onToggle,
   onImprove,
   onDiscuss,
+  voiceAvailable,
   discussDisabled,
   onApproveNext,
   onClose,
@@ -28,6 +29,7 @@ export function SectionSheet({
   onToggle: () => void;
   onImprove: (feedback: string) => void;
   onDiscuss: () => void;
+  voiceAvailable: boolean;
   discussDisabled?: boolean;
   onApproveNext: () => void;
   onClose: () => void;
@@ -88,9 +90,13 @@ export function SectionSheet({
                 <span className="voice-entry-title">Voice room</span>
                 <span className="muted">Discuss this section with the agent. Only this section updates.</span>
               </div>
-              <button type="button" className="btn" onClick={onDiscuss} disabled={busy || discussDisabled}>
-                <MicIcon /> Discuss this section
-              </button>
+              {voiceAvailable ? (
+                <button type="button" className="btn" onClick={onDiscuss} disabled={busy || discussDisabled}>
+                  <MicIcon /> Discuss this section
+                </button>
+              ) : (
+                <span className="muted">Voice unavailable - Hey Koala is not configured</span>
+              )}
             </div>
           </div>
         </div>

@@ -1,10 +1,10 @@
 export type VoiceMode = "intake" | "section" | "note";
 
-export type VoiceProviderName = "heykhoala_mock" | "heykhoala";
+export type VoiceProviderName = "heykhoala";
 
-export type VoiceStatus = "active" | "processing" | "analyzing" | "completed" | "failed";
+export type VoiceStatus = "active" | "processing" | "completed" | "failed";
 
-export type TranscriptEntry = { role: "agent" | "clinician"; text: string; at: string };
+export type TranscriptEntry = { role: "agent" | "clinician"; text: string; at: string; segmentId?: string };
 
 export type VoiceNote = {
   id: string;
@@ -23,7 +23,6 @@ export type VoiceSummary = {
   currentValue?: string | null;
   noteId?: string;
   error?: string;
-  callId?: string;
 };
 
 export type VoiceReport = {
@@ -46,24 +45,13 @@ export type VoiceSessionView = {
   endedAt: string | null;
 };
 
-export type VoiceStartResult =
-  | {
-      sessionId: string;
-      provider: "heykhoala_mock";
-      firstMessage: string;
-      callId: string;
-      roomName: string;
-      agentName: string;
-    }
-  | {
-      sessionId: string;
-      provider: "heykhoala";
-      token: string;
-      roomName: string;
-      agentName: string;
-      livekitUrl: string;
-    };
-
-export type VoiceTurnResult = { reply: string; done: boolean };
+export type VoiceStartResult = {
+  sessionId: string;
+  provider: "heykhoala";
+  token: string;
+  roomName: string;
+  agentName: string;
+  livekitUrl: string;
+};
 
 export type VoiceEndResult = { status: VoiceStatus; report?: VoiceReport; value?: string | null; note?: VoiceNote };

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { config } from "@/lib/config";
 import { findVoiceSessionByRoom, getVoiceSessionView } from "@/lib/voice/sessions";
 import { getInterviewConfig } from "@/lib/voice/interview";
-import { modelConfig } from "@/lib/voice/heykhoala";
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
@@ -44,10 +43,6 @@ export async function POST(req: Request) {
         sectionKey: session.sectionKey ?? null,
       },
     };
-    for (const kind of ["llm", "stt", "tts"] as const) {
-      const model = modelConfig(kind);
-      if (model) response[`${kind}_config`] = model;
-    }
     return NextResponse.json(response);
   } catch (e) {
     console.error("voice config failed", e instanceof Error ? e.message : "unknown error");

@@ -52,7 +52,7 @@ model Report {
 model VoiceSession {
   id         String    @id @default(cuid())
   caseId     String
-  provider   String    @default("local")
+  provider   String
   mode       String    @default("intake")
   sectionKey String?
   status     String    @default("active")

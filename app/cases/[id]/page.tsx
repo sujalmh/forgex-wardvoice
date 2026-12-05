@@ -5,6 +5,7 @@ import { imageOcrEnabled } from "@/lib/ai/ocr";
 import { getTemplate, hasTemplate, listTemplates, DEFAULT_TEMPLATE_ID } from "@/lib/templates/registry";
 import { caseSourceText } from "@/lib/case-source";
 import { reviewFlags } from "@/lib/review-flags";
+import { heykhoalaEnabled } from "@/lib/voice/heykhoala";
 import { CaseClient } from "./CaseClient";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           : null
       }
       initialFlags={initialFlags}
+      voiceAvailable={heykhoalaEnabled()}
       templates={listTemplates()}
       initialTemplateId={templateId}
     />

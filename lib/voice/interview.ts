@@ -1,19 +1,15 @@
 import { extractReport, improveField } from "../ai/extract";
-import { complete } from "../ai/providers";
 import { combinedText, createBlock, MAX_NOTES_CHARS } from "../blocks";
 import { caseSourceText } from "../case-source";
 import { getCase, updateCase } from "../cases";
 import { saveReport } from "../reports";
 import { missingTopics, reviewFlags } from "../review-flags";
 import { getTemplate, type TemplateDefinition } from "../templates/registry";
-import { appendTranscript, getVoiceSessionView, setVoiceStatus } from "./sessions";
-import type { VoiceEndResult, VoiceSessionView, VoiceTurnResult } from "./types";
+import { getVoiceSessionView, setVoiceStatus } from "./sessions";
+import type { VoiceEndResult, VoiceSessionView } from "./types";
 
 const NOTES_CAP = 12_000;
 const VALUE_CAP = 1_500;
-const MAX_CLINICIAN_CHARS = 4_000;
-const MAX_REPLY_CHARS = 1_200;
-const MAX_CLINICIAN_TURNS = 14;
 
 const FIRST_QUESTIONS: Record<string, string> = {
   age: "How old is the patient, and what is their sex?",
@@ -184,78 +180,11 @@ export async function getInterviewConfig(
   return { systemPrompt: buildSystemPrompt(session, ctx), firstMessage: buildFirstMessage(session, ctx) };
 }
 
-export async function startInterview(sessionId: string): Promise<string> {
-  const { firstMessage } = await getInterviewConfig(sessionId);
-  await appendTranscript(sessionId, [
-    { role: "agent", text: firstMessage, at: new Date().toISOString() },
-  ]);
-  return firstMessage;
-}
-
-function parseTurn(raw: string): VoiceTurnResult {
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("Voice assistant returned invalid JSON");
-  const parsed = JSON.parse(raw.slice(start, end + 1)) as { reply?: unknown; done?: unknown };
-  if (typeof parsed.reply !== "string") throw new Error("Voice assistant returned no reply");
-  const reply = parsed.reply.trim();
-  if (!reply || reply.length > MAX_REPLY_CHARS) throw new Error("Voice assistant reply is invalid");
-  if (typeof parsed.done !== "boolean") throw new Error("Voice assistant reply has no done flag");
-  return { reply, done: parsed.done };
-}
-
-export async function respondToClinician(sessionId: string, text: string): Promise<VoiceTurnResult> {
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error("Clinician reply is empty");
-  if (trimmed.length > MAX_CLINICIAN_CHARS) throw new Error("Clinician reply is too long");
-  const session = await getVoiceSessionView(sessionId);
-  if (!session) throw new Error("Voice session not found");
-  if (session.status !== "active") throw new Error("Voice session is not active");
-  const { systemPrompt } = await getInterviewConfig(sessionId);
-  const clinicianEntry = {
-    role: "clinician" as const,
-    text: trimmed,
-    at: new Date().toISOString(),
-  };
-  const pending = [...session.transcript, clinicianEntry];
-  const conversation = pending
-    .map((e) => `${e.role === "clinician" ? "Clinician" : "WardVoice"}: ${e.text}`)
-    .join("\n");
-  const request = {
-    system: systemPrompt,
-    sessionId,
-    json: true,
-    messages: [
-      {
-        role: "user" as const,
-        content: `Conversation so far:\n${conversation}\n\nAsk the next single question. Return only the JSON object.`,
-      },
-    ],
-  };
-  let turn: VoiceTurnResult;
-  const first = await complete(request);
-  try {
-    turn = parseTurn(first);
-  } catch {
-    // One retry only when the model output is not valid JSON.
-    turn = parseTurn(await complete(request));
-  }
-  const clinicianTurns = pending.filter((e) => e.role === "clinician").length;
-  const done = turn.done || clinicianTurns >= MAX_CLINICIAN_TURNS;
-  // Persist the exchange only after the model answered, so a failed turn can be
-  // retried without duplicating the clinician's speech.
-  await appendTranscript(sessionId, [
-    clinicianEntry,
-    { role: "agent", text: turn.reply, at: new Date().toISOString() },
-  ]);
-  return { reply: turn.reply, done };
-}
-
 export async function completeVoiceSession(sessionId: string): Promise<VoiceEndResult> {
   const session = await getVoiceSessionView(sessionId);
   if (!session) throw new Error("Voice session not found");
   if (session.status === "completed") throw new Error("Voice session is already completed");
-  if (!["active", "processing", "analyzing"].includes(session.status)) {
+  if (!["active", "processing"].includes(session.status)) {
     throw new Error(`Voice session cannot be completed from status ${session.status}`);
   }
   try {
