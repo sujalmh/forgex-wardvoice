@@ -128,9 +128,8 @@ function buildSystemPrompt(session: VoiceSessionView, ctx: InterviewContext): st
       `You are WardVoice, the clinical note assistant for the case "${ctx.title}".`,
       "The clinician is dictating a new note through you. Ask exactly ONE focused question per turn, at most about 25 words. Never invent, assume, or add clinical facts.",
       "Capture what the clinician actually says, including relevant negatives, doses, dates, and follow-up. Ask a clarifying question only when a value or unit is ambiguous.",
-      "If the clinician says they are done, says 'that is all', or asks to finish, reply with a one-line closing and set done true. After 10 clinician turns, wrap up and set done true.",
+      "If the clinician says they are done, says 'that is all', or asks to finish, give a one-line closing and stop asking questions. After about 10 clinician turns, wrap up.",
       `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
-      'Return JSON only: {"reply": string, "done": boolean}.',
     ].join("\n\n");
   }
   const fields = ctx.template.fields
@@ -141,10 +140,10 @@ function buildSystemPrompt(session: VoiceSessionView, ctx: InterviewContext): st
     "Ask exactly ONE question per turn, at most about 30 words. Never invent or assume facts. Confirm ambiguous units, doses, and dates with the clinician.",
     "Explicitly ask about allergies (including NKDA), significant negatives, medications with dose, route and frequency, admission and discharge dates, the diagnosis, follow-up, and urgent-care or return instructions.",
     "Prioritize these clinical safety facts. Administrative fields (patient identity, consultants, handover names, consultation unit) must never block completion; ask for them only if the clinician offers the information.",
-    "If the clinician says they are done, says 'that is all', or asks to leave fields blank, do not ask another question: reply with a one-line closing and set done true.",
+    "If the clinician says they are done, says 'that is all', or asks to leave fields blank, do not ask another question: give a one-line closing and stop.",
     "Use the case notes and the current report as ground truth. Do not re-ask facts that are already clear. Flag missing data.",
     `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
-    'Return JSON only: {"reply": string, "done": boolean}. Set done true only when the major gaps are covered or the clinician says they are done. After 12 clinician turns, wrap up and set done true.',
+    "When the major gaps are covered or the clinician says they are done, give a one-line closing and stop asking questions. After about 12 clinician turns, wrap up.",
     `Template sections:\n${fields}`,
   ];
   if (session.mode === "section") {

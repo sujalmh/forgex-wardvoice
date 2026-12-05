@@ -85,20 +85,49 @@ export const config = {
   get heykhoalaApiKey() {
     return process.env.HEYKOALA_API_KEY || "";
   },
-  get heykhoalaLivekitUrl() {
-    return process.env.NEXT_PUBLIC_LIVEKIT_URL || "";
+  get heykhoalaSttProvider() {
+    return optional("HEYKOALA_STT_PROVIDER", "sarvam");
   },
-  get heykhoalaMaxCallDuration() {
-    return Number(optional("HEYKOALA_MAX_CALL_DURATION", "480"));
+  get heykhoalaSttModel() {
+    return optional("HEYKOALA_STT_MODEL", "saaras:v3");
   },
-  get heykhoalaMaxSilenceSeconds() {
-    return Number(optional("HEYKOALA_MAX_SILENCE_SECONDS", "60"));
+  get heykhoalaSttLanguage() {
+    return optional("HEYKOALA_STT_LANGUAGE", "en-IN");
   },
-  get heykhoalaInactivityTimeout() {
-    return Number(optional("HEYKOALA_INACTIVITY_TIMEOUT", "30"));
+  get heykhoalaLlmProvider() {
+    return optional("HEYKOALA_LLM_PROVIDER", "inference");
   },
-  get heykhoalaInactivityMessage() {
-    return optional("HEYKOALA_INACTIVITY_MESSAGE", "Are you still there?");
+  get heykhoalaLlmModel() {
+    return optional("HEYKOALA_LLM_MODEL", "openai/gpt-5.4-mini");
+  },
+  get heykhoalaLlmTemperature() {
+    return Number(optional("HEYKOALA_LLM_TEMPERATURE", "0.4"));
+  },
+  get heykhoalaTtsProvider() {
+    return optional("HEYKOALA_TTS_PROVIDER", "inference");
+  },
+  get heykhoalaTtsModel() {
+    return optional("HEYKOALA_TTS_MODEL", "cartesia/sonic-3");
+  },
+  get heykhoalaTtsVoice() {
+    return optional("HEYKOALA_TTS_VOICE", "95d51f79-c397-46f9-b49a-23763d3eaa2d");
+  },
+  get heykhoalaTtsLanguage() {
+    return optional("HEYKOALA_TTS_LANGUAGE", "en");
+  },
+  get heykhoalaVadConfig() {
+    return {
+      min_silence_duration: 0.55,
+      activation_threshold: 0.5,
+      min_speech_duration: 0.05,
+      prefix_padding_duration: 0.5,
+      min_endpointing_delay: 0.3,
+      max_endpointing_delay: 1.5,
+      min_interruption_duration: 0.5,
+      min_interruption_words: 0,
+      resume_false_interruption: true,
+      false_interruption_timeout: 0.9,
+    };
   },
   get heykhoalaNoiseCancellation() {
     return process.env.HEYKOALA_NOISE_CANCELLATION === "true";

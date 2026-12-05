@@ -17,7 +17,6 @@ export function heykhoalaEnabled(): boolean {
   return Boolean(
     config.heykhoalaApiKey &&
       config.heykhoalaBaseUrl &&
-      config.heykhoalaLivekitUrl &&
       config.appBaseUrl
   );
 }

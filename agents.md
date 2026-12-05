@@ -14,7 +14,7 @@ Templates: `discharge_general_v1` (17 sections, default) and `discharge_general_
 - Local disk `uploads/` for audio (path in DB only)
 - LLM: one OpenAI-compatible Chat Completions client driven by `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; no provider branch. `x-opencode-session` is sent only when the base URL host is `opencode.ai`. Audio transcription uses `AUDIO_STT_MODEL` (defaults to `LLM_MODEL`, same endpoint/key, JSON transcript + speaker segments); image OCR via `IMAGE_OCR_*` (unset = feature disabled, APIs 503, UI hidden).
 - PDF: one template-driven renderer (`lib/pdf/document.ts` for export, `lib/pdf/pdf-engine.tsx` for print preview)
-- Voice room: `lib/voice/` Hey Koala Web Call only (`POST /webCall`, `X-API-Key`); requires `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `NEXT_PUBLIC_LIVEKIT_URL`, `APP_BASE_URL`. The browser joins LiveKit with the server token and persists `lk.transcription` segments; the app ends the session and completes from the stored transcript. Voice sessions/transcripts persist in `VoiceSession`; never store the room token.
+- Voice room: `lib/voice/` Hey Koala Web Call only (`POST /webCall`, `X-API-Key`); requires `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `APP_BASE_URL`. The browser joins with `@heykoalaai/client` using the `/webCall` token; final SDK transcript segments persist; the app ends the session and completes from the stored transcript. Voice sessions/transcripts persist in `VoiceSession`; never store the room token.
 
 ## Working Principles (must follow)
 1. No overengineering. MVP only. No queues, no auth roles, no S3.

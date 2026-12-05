@@ -21,7 +21,7 @@ Verify with `npx tsc --noEmit`, `npm run build`, `npx prisma validate`.
 
 New case → add blocks: text / mic or upload audio (`AUDIO_STT_MODEL`, defaults to `LLM_MODEL`) / image or PDF OCR (when `IMAGE_OCR_PROVIDER` is set) → Generate Report → review each section: approve, edit, give feedback, or **Discuss this section** in a scoped voice room → Save → Finalize → Print / Export PDF.
 
-**Voice room** (case header) interviews the clinician for missing or ambiguous facts, then generates the report from the notes plus the call transcript. The room uses Hey Koala Web Call + LiveKit; the browser joins with the server token, final LiveKit transcription segments are persisted, and ending the room completes the report. Completed intake transcripts are part of the case source for Generate, Improve, and Checks; scoped section rooms only update their section.
+**Voice room** (case header) interviews the clinician for missing or ambiguous facts, then generates the report from the notes plus the call transcript. The room uses Hey Koala Web Call; `@heykoalaai/client` joins with the server token and handles audio. Final SDK transcription segments are persisted, and ending the room completes the report. Completed intake transcripts are part of the case source for Generate, Improve, and Checks; scoped section rooms only update their section.
 
 ## LLM provider
 
@@ -43,15 +43,17 @@ No provider is built in and no URL or model is hardcoded. `x-opencode-session` i
 
 ## Voice (Hey Koala)
 
-Set `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, `NEXT_PUBLIC_LIVEKIT_URL`, and `APP_BASE_URL` (public HTTPS origin for webhooks). The app uses `POST /webCall` with `X-API-Key`, returns the LiveKit token to the browser, serves the agent config webhook, and persists final LiveKit transcription segments. Without credentials the app still runs; voice endpoints return 503 and the voice entries show `Voice unavailable - Hey Koala is not configured`.
+Set `HEYKOALA_BASE_URL`, `HEYKOALA_API_KEY`, and `APP_BASE_URL` (public HTTPS origin for webhooks). The app uses `POST /webCall` with `X-API-Key`, returns the call token to the browser, and `@heykoalaai/client` joins the room and handles audio. The app serves the agent config webhook and persists final SDK transcription segments. Without credentials the app still runs; voice endpoints return 503 and the voice entries show `Voice unavailable - Hey Koala is not configured`.
+
+The config webhook returns the guide defaults: STT Sarvam `saaras:v3` (`en-IN`), LLM `openai/gpt-5.4-mini` at `0.4`, TTS Cartesia `cartesia/sonic-3` with the guide voice, the guide VAD values, and call events for room/participant lifecycle. Override models or voice with the documented `HEYKOALA_*` env values.
 
 Voice endpoints:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| POST | `/api/cases/[id]/voice` | Start a note, intake, or section room; returns LiveKit join details |
+| POST | `/api/cases/[id]/voice` | Start a note, intake, or section room; returns the call token |
 | GET | `/api/voice/sessions/[sessionId]` | Session status, transcript, result summary |
-| POST | `/api/voice/sessions/[sessionId]/transcript` | Persist final LiveKit segments |
+| POST | `/api/voice/sessions/[sessionId]/transcript` | Persist final SDK transcript segments |
 | POST | `/api/voice/sessions/[sessionId]/end` | Complete from the stored transcript |
 | POST | `/api/voice/heykhoala/config` | Agent config webhook |
 | POST | `/api/voice/heykhoala/events` | Call events (observability only) |

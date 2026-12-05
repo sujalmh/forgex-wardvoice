@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getCase, isFinalized } from "@/lib/cases";
-import { config } from "@/lib/config";
 import { DEFAULT_TEMPLATE_ID, getTemplate } from "@/lib/templates/registry";
 import { createVoiceSession, setVoiceRoomName, setVoiceStatus } from "@/lib/voice/sessions";
 import { heykhoalaEnabled, startHeyKoalaRoom } from "@/lib/voice/heykhoala";
@@ -58,7 +57,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       token: room.token,
       roomName: room.roomName,
       agentName: room.agentName,
-      livekitUrl: config.heykhoalaLivekitUrl,
     };
     return NextResponse.json(result, { status: 201 });
   } catch (e) {

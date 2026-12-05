@@ -1,16 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { Participant, Room, Track, TranscriptionSegment } from "livekit-client";
+import { HeyKoalaCall, type CallStatus, type TranscriptSegment } from "@heykoalaai/client";
 import { useBodyScrollLock } from "@/components/useBodyScrollLock";
 
 type VoiceMode = "intake" | "section" | "note";
 type Phase = "starting" | "active" | "finishing" | "failed";
-type AgentState = "starting" | "connected" | "listening" | "speaking";
 type Turn = { role: "agent" | "clinician"; text: string; segmentId?: string };
 type ReportPayload = { id: string; data: Record<string, string | null>; approvals: Record<string, boolean>; updatedAt: string };
 type VoiceNote = { id: string; kind: string; title: string; text: string; audioPath: string | null; imagePath: string | null; position: number; createdAt: string };
 type VoiceResult = { report?: ReportPayload; value?: string | null; note?: VoiceNote };
-type StartResponse = { sessionId: string; provider: "heykhoala"; token?: string; roomName?: string; agentName?: string; livekitUrl?: string; error?: string };
+type StartResponse = { sessionId: string; provider: "heykhoala"; token?: string; roomName?: string; agentName?: string; error?: string };
 type EndResponse = { status?: "completed"; report?: ReportPayload; value?: string | null; note?: VoiceNote; error?: string };
 
 function clock(total: number): string {
@@ -37,12 +36,12 @@ export function VoiceRoom({
   onApplied: (result: VoiceResult) => void;
 }) {
   useBodyScrollLock();
+  const [call] = useState(() => new HeyKoalaCall());
   const [phase, setPhase] = useState<Phase>("starting");
-  const [agentState, setAgentState] = useState<AgentState>("starting");
+  const [callStatus, setCallStatus] = useState<CallStatus>("idle");
   const [transcript, setTranscript] = useState<Turn[]>([]);
   const [muted, setMuted] = useState(false);
   const [micBlocked, setMicBlocked] = useState(false);
-  const [interrupted, setInterrupted] = useState(false);
   const [error, setError] = useState("");
   const [elapsed, setElapsed] = useState(0);
 
@@ -52,8 +51,6 @@ export function VoiceRoom({
   const activeRef = useRef(false);
   const endingRef = useRef(false);
   const sessionRef = useRef<string | null>(null);
-  const roomRef = useRef<Room | null>(null);
-  const audioRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const transcriptQueue = useRef<Promise<void>>(Promise.resolve());
 
@@ -61,23 +58,15 @@ export function VoiceRoom({
   const roomHeading = mode === "intake" ? "Full report" : mode === "section" ? "Section" : "New note";
   const roomTitle = mode === "section" ? sectionLabel ?? "Section" : mode === "note" ? "New note" : caseTitle;
 
-  function appendTranscript(segments: TranscriptionSegment[], participant: Participant | undefined, room: Room) {
-    const role = participant?.identity === room.localParticipant.identity ? "clinician" : "agent";
-    const entries = segments
-      .filter((segment) => segment.final && segment.text.trim())
-      .map((segment) => ({
-        role,
-        text: segment.text.trim(),
-        segmentId: segment.id,
-      }) as Turn);
-    if (!entries.length) return;
+  function appendSegment(segment: TranscriptSegment) {
+    if (!segment.final || !segment.text.trim()) return;
+    const role = segment.speaker === "user" ? "clinician" : "agent";
+    const entry: Turn = { role, text: segment.text.trim(), segmentId: segment.id };
     setTranscript((turns) => {
       const next = [...turns];
-      for (const entry of entries) {
-        const index = next.findIndex((turn) => turn.segmentId && turn.segmentId === entry.segmentId);
-        if (index >= 0) next[index] = entry;
-        else next.push(entry);
-      }
+      const index = next.findIndex((turn) => turn.segmentId === entry.segmentId);
+      if (index >= 0) next[index] = entry;
+      else next.push(entry);
       return next;
     });
     const sessionId = sessionRef.current;
@@ -87,9 +76,7 @@ export function VoiceRoom({
         const res = await fetch(`/api/voice/sessions/${sessionId}/transcript`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            segments: entries.map((entry) => ({ ...entry, at: new Date().toISOString() })),
-          }),
+          body: JSON.stringify({ segments: [{ ...entry, at: new Date().toISOString() }] }),
         });
         if (!res.ok) throw new Error("Could not save the live transcript");
       })
@@ -98,59 +85,11 @@ export function VoiceRoom({
       });
   }
 
-  async function connectRoom(sessionId: string, token: string, livekitUrl: string) {
-    const { Room: LiveKitRoom, RoomEvent, Track: LiveKitTrack } = await import("livekit-client");
-    const room = new LiveKitRoom();
-    roomRef.current = room;
-
-    room.on(RoomEvent.TrackSubscribed, (track: Track) => {
-      if (track.kind === LiveKitTrack.Kind.Audio) audioRef.current?.appendChild(track.attach());
-    });
-    room.on(RoomEvent.TrackUnsubscribed, (track: Track) => {
-      track.detach().forEach((element) => element.remove());
-    });
-    room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
-      if (!activeRef.current) return;
-      const remote = speakers.some((participant) => participant.identity !== room.localParticipant.identity);
-      if (remote) setAgentState("speaking");
-      else setAgentState(room.localParticipant.isMicrophoneEnabled ? "listening" : "connected");
-    });
-    room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
-      if (aliveRef.current) appendTranscript(segments, participant, room);
-    });
-    room.on(RoomEvent.Disconnected, () => {
-      if (aliveRef.current && activeRef.current && !endingRef.current) void endSession();
-    });
-
-    await room.connect(livekitUrl, token);
-    if (!aliveRef.current) {
-      room.disconnect();
-      return;
-    }
-    startedRef.current = true;
-    activeRef.current = true;
-    setPhase("active");
-    setAgentState("connected");
-    sessionRef.current = sessionId;
-    void room.startAudio().catch(() => {});
-    void room.localParticipant
-      .setMicrophoneEnabled(true)
-      .then(() => {
-        if (!aliveRef.current) return;
-        setMicBlocked(false);
-        if (room.localParticipant.isMicrophoneEnabled) setAgentState("listening");
-      })
-      .catch(() => {
-        if (aliveRef.current) setMicBlocked(true);
-      });
-  }
-
-  async function start() {
+  async function startCall() {
     setPhase("starting");
-    setAgentState("starting");
+    setCallStatus("idle");
     setError("");
     setMicBlocked(false);
-    setInterrupted(false);
     startedRef.current = false;
     activeRef.current = false;
     endingRef.current = false;
@@ -162,57 +101,48 @@ export function VoiceRoom({
         body: JSON.stringify({ mode, sectionKey, currentValue }),
       });
       const json = (await res.json().catch(() => null)) as StartResponse | null;
-      if (!res.ok || !json?.sessionId) throw new Error(json?.error || "Could not start the voice room");
-      const livekitUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL || json.livekitUrl;
-      if (!json.token || !livekitUrl) throw new Error("The voice room is missing its LiveKit configuration");
+      if (!res.ok || !json?.sessionId || !json.token) {
+        throw new Error(json?.error || "Could not start the voice room");
+      }
       sessionRef.current = json.sessionId;
-      await connectRoom(json.sessionId, json.token, livekitUrl);
+      await call.start({ token: json.token });
+      if (!aliveRef.current) {
+        await call.end().catch(() => {});
+        return;
+      }
+      startedRef.current = true;
+      activeRef.current = true;
+      setPhase("active");
     } catch (e) {
-      roomRef.current?.disconnect();
-      roomRef.current = null;
       if (!aliveRef.current) return;
+      if ((e as { code?: string }).code === "microphone_failed") setMicBlocked(true);
       setError(e instanceof Error ? e.message : "Could not start the voice room");
       setPhase("failed");
     }
   }
 
   async function retryMic() {
-    const room = roomRef.current;
-    if (!room) return;
+    if (phase === "failed") {
+      void startCall();
+      return;
+    }
     try {
-      await room.localParticipant.setMicrophoneEnabled(true);
+      await call.setMuted(false);
       setMicBlocked(false);
       setError("");
-      setAgentState("listening");
-    } catch {
+    } catch (e) {
       setMicBlocked(true);
-      setError("Microphone access is blocked. Allow microphone access for this site, then retry.");
+      setError(e instanceof Error ? e.message : "Microphone access is blocked");
     }
   }
 
   async function toggleMute() {
-    const room = roomRef.current;
-    if (!room) return;
-    const next = !muted;
     try {
-      await room.localParticipant.setMicrophoneEnabled(!next);
-      setMuted(next);
+      await call.toggleMute();
       setMicBlocked(false);
-      setAgentState(next ? "connected" : "listening");
-    } catch {
-      setMicBlocked(true);
-      setMuted(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change the microphone");
     }
-  }
-
-  function toggleInterrupt() {
-    const room = roomRef.current;
-    if (!room) return;
-    const next = !interrupted;
-    room.remoteParticipants.forEach((participant) => {
-      participant.audioTrackPublications.forEach((publication) => publication.setEnabled(!next));
-    });
-    setInterrupted(next);
   }
 
   async function endSession() {
@@ -221,9 +151,7 @@ export function VoiceRoom({
     endingRef.current = true;
     activeRef.current = false;
     setPhase("finishing");
-    setAgentState("connected");
-    roomRef.current?.disconnect();
-    roomRef.current = null;
+    await call.end().catch(() => {});
     await transcriptQueue.current;
     try {
       const res = await fetch(`/api/voice/sessions/${sessionId}/end`, { method: "POST" });
@@ -269,17 +197,39 @@ export function VoiceRoom({
 
   useEffect(() => {
     aliveRef.current = true;
-    void start();
+    const offs = [
+      call.on("status", (status) => {
+        if (aliveRef.current) setCallStatus(status);
+      }),
+      call.on("transcript", (segment) => {
+        if (aliveRef.current) appendSegment(segment);
+      }),
+      call.on("muted", (isMuted) => {
+        if (!aliveRef.current) return;
+        setMuted(isMuted);
+        if (!isMuted) setMicBlocked(false);
+      }),
+      call.on("error", (err) => {
+        if (!aliveRef.current) return;
+        setError(err.message);
+        if (err.code === "microphone_failed") setMicBlocked(true);
+      }),
+      call.on("ended", () => {
+        if (!aliveRef.current) return;
+        setCallStatus("ended");
+        if (activeRef.current && !endingRef.current) void endSession();
+      }),
+    ];
+    void startCall();
     return () => {
       aliveRef.current = false;
       activeRef.current = false;
-      roomRef.current?.disconnect();
-      roomRef.current = null;
-      audioRef.current?.replaceChildren();
+      offs.forEach((off) => off());
+      void call.end();
     };
-    // The room owns one call for its whole lifetime.
+    // The call owns one room for its whole lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [call]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -307,9 +257,11 @@ export function VoiceRoom({
     if (phase === "finishing") return { tone: "processing", label: mode === "note" ? "Creating the note from the call" : mode === "section" ? "Updating the section from the call" : "Generating the report from the call" };
     if (micBlocked) return { tone: "warning", label: "Microphone blocked — allow access, then retry" };
     if (muted) return { tone: "connected", label: "Muted" };
-    if (interrupted) return { tone: "connected", label: "Agent audio paused" };
-    if (agentState === "speaking") return { tone: "speaking", label: "Agent speaking" };
-    if (agentState === "listening") return { tone: "listening", label: "Listening" };
+    if (callStatus === "speaking") return { tone: "speaking", label: "Agent speaking" };
+    if (callStatus === "thinking") return { tone: "processing", label: "Agent thinking" };
+    if (callStatus === "listening") return { tone: "listening", label: "Listening" };
+    if (callStatus === "connecting") return { tone: "processing", label: "Connecting" };
+    if (callStatus === "ended") return { tone: "connected", label: "Call ended" };
     return { tone: "connected", label: "Connected" };
   })();
 
@@ -364,19 +316,14 @@ export function VoiceRoom({
           )}
         </div>
 
-        <div ref={audioRef} className="voice-audio" aria-hidden="true" />
-
         <div className="voice-foot">
           <div className="voice-controls">
             {phase === "failed" ? (
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => void start()}>Try again</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void startCall()}>Try again</button>
             ) : (
               <>
                 <button type="button" className="btn btn-sm" onClick={() => void toggleMute()} disabled={!active} aria-pressed={muted}>
                   {muted ? "Unmute" : "Mute"}
-                </button>
-                <button type="button" className="btn btn-sm" onClick={toggleInterrupt} disabled={!active}>
-                  {interrupted ? "Resume agent" : "Interrupt"}
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => void endSession()} disabled={!active}>
                   {phase === "finishing" ? "Finishing…" : "Finish"}

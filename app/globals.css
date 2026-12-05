@@ -635,7 +635,6 @@ body { font-size: 14px; }
 .voice-interim p { opacity: 0.62; font-style: italic; }
 .voice-empty { margin: 0; color: var(--muted); font-size: 13px; }
 
-.voice-audio { display: none; }
 
 .voice-foot {
   flex: none; display: grid; gap: 8px;
@@ -1217,7 +1216,6 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .voice-compose .input { flex: 1; }
 .voice-controls { gap: 8px; }
 .voice-controls .btn-primary { margin-left: auto; }
-.voice-audio { display: none; }
 .lb-backdrop { background: rgba(15, 21, 18, 0.9); }
 .lb-nav, .lb-x { border-radius: 8px; }
 
