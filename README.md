@@ -2,20 +2,11 @@
 
 Case notes as ordered blocks → Generate → edit/review → Save / Print PDF, plus a Hey Koala voice room for a clinician-led discharge interview.
 
-## Run
+See **[SETUP.md](SETUP.md)** for the supported local setup: prerequisites, `.env`, database migrations, the public webhook origin, and run commands.
 
-1. Copy `.env.example` to `.env`; set `DATABASE_URL` and the three LLM values:
-   - `LLM_BASE_URL` — OpenAI-compatible base URL (for example `https://openrouter.ai/api/v1`)
-   - `LLM_MODEL`
-   - `LLM_API_KEY`
-   Optionally set the Hey Koala voice and image OCR values below.
-2. `npm install`
-3. Apply migrations:
-   - Existing/Supabase database: `npm run db:migrate` (uses session port 5432 for Prisma locks).
-   - Fresh local Postgres: `npx prisma migrate dev`.
-4. `npm run dev` → http://localhost:3000
+## Setup
 
-Verify with `npx tsc --noEmit`, `npm run build`, `npx prisma validate`.
+Local is the supported path. See **[SETUP.md](SETUP.md)** for the full guide: prerequisites, every required `.env` value, the Cloudflare tunnel needed for Hey Koala webhooks, database migrations, and run commands.
 
 ## Core flow
 
